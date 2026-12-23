@@ -4,7 +4,7 @@ Desktop panels for Linux, written in Rust with [ratatui](https://ratatui.rs). Th
 desktop through [kitty](https://sw.kovidgoyal.net/kitty/), or in any terminal or tmux pane.
 One theme file restyles them all.
 
-*Rammi* is Icelandic for "frame".
+*Rammi* is Icelandic for "frame", or "framework".
 
 | | |
 |---|---|
