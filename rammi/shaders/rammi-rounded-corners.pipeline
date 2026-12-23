@@ -1,0 +1,15 @@
+# rammi rounded corners for kitty. Install with rammi's shaders/install.sh, then add to
+# kitty.conf:
+#
+#     custom_shaders rammi-rounded-corners
+#
+# Both rammi shaders together, aberration first so the corners trim its fringes:
+#
+#     custom_shaders rammi-chromatic-aberration rammi-rounded-corners
+
+startgroup
+    animation_step 0
+    # Corner radius, device px (double it on a 2x screen).
+    var float RADIUS = 10
+    shaders rammi-rounded-corners.slang
+endgroup

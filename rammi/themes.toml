@@ -1,0 +1,139 @@
+# rammi's color themes, and its gradient presets (`[gradients]`, at the end). `rammi-setup
+# init` copies both into ~/.config/rammi/rammi.toml, where they can be edited, removed, or
+# added to; a widget picks a theme with `[colors] theme`. The first is the default. Each
+# is `#rrggbb`: border, text, accent (what the widget calls it), and gradient, bottom to
+# top, 3, 5 or 7 colors. To share a theme, share its block.
+
+[themes.rammi]
+border = "#ff40b6"
+text = "#eeeeee"
+accent = "#ff40b6"
+gradient = ["#4897d4", "#5474e8", "#ff40b6"]
+
+[themes.dracula]
+border = "#bd93f9"
+text = "#f8f8f2"
+accent = "#ff79c6"
+gradient = ["#8be9fd", "#50fa7b", "#f1fa8c", "#ffb86c", "#ff79c6"]
+
+[themes.monokai]
+border = "#f92672"
+text = "#f8f8f2"
+accent = "#a6e22e"
+gradient = ["#66d9ef", "#a6e22e", "#e6db74", "#fd971f", "#f92672"]
+
+[themes.vaporwave]
+border = "#ff71ce"
+text = "#fffb96"
+accent = "#01cdfe"
+gradient = ["#b967ff", "#ff71ce", "#01cdfe", "#05ffa1", "#fffb96"]
+
+[themes.synthwave]
+border = "#ff7edb"
+text = "#f4eee4"
+accent = "#36f9f6"
+# A sunset: violet to magenta, SynthWave '84's red at the top.
+gradient = ["#3d2b7a", "#6a3fb5", "#a94bd1", "#e04ba8", "#fe4450"]
+
+[themes.nord]
+border = "#88c0d0"
+text = "#eceff4"
+accent = "#81a1c1"
+gradient = ["#5e81ac", "#81a1c1", "#88c0d0"]
+
+[themes.gruvbox]
+border = "#fe8019"
+text = "#ebdbb2"
+accent = "#fabd2f"
+gradient = ["#b8bb26", "#fabd2f", "#fb4934"]
+
+[themes.solarized]
+border = "#268bd2"
+text = "#93a1a1"
+accent = "#2aa198"
+gradient = ["#268bd2", "#2aa198", "#859900"]
+
+[themes.catppuccin]
+border = "#cba6f7"
+text = "#cdd6f4"
+accent = "#f5c2e7"
+gradient = ["#89b4fa", "#cba6f7", "#f5c2e7"]
+
+[themes."tokyo night"]
+border = "#7aa2f7"
+text = "#c0caf5"
+accent = "#bb9af7"
+gradient = ["#7aa2f7", "#bb9af7", "#f7768e"]
+
+[themes."one dark"]
+border = "#61afef"
+text = "#abb2bf"
+accent = "#c678dd"
+gradient = ["#56b6c2", "#61afef", "#c678dd"]
+
+[themes.matrix]
+border = "#00ff41"
+text = "#d0ffd8"
+accent = "#00ff41"
+gradient = ["#003b00", "#008f11", "#00ff41"]
+
+[themes.caliban]
+# Teal haze, orange lights.
+border = "#8fd0d0"
+text = "#d9f2f0"
+accent = "#ff8a3c"
+gradient = ["#0f5a60", "#5fc0bd", "#ff9a4a"]
+
+[themes.signal]
+# Red on near-black, silver lines.
+border = "#d8d8d8"
+text = "#f0f0f0"
+accent = "#ff2b2b"
+gradient = ["#5a0a0c", "#d11a1f", "#ff5a4f"]
+
+[themes.tyrell]
+# Amber.
+border = "#ffb000"
+text = "#ffd890"
+accent = "#fff0c4"
+gradient = ["#5c2e00", "#d17f00", "#ffd060"]
+
+[themes.noir]
+# Silver, no color, for dark wallpapers.
+border = "#c9ccd1"
+text = "#f2f2f2"
+accent = "#ffffff"
+gradient = ["#4a4d52", "#a4a8ae", "#ffffff"]
+
+[themes.blueprint]
+# White lines on a muted blue.
+border = "#d3dde6"
+text = "#edf2f6"
+accent = "#ffffff"
+gradient = ["#6c88a3", "#adbfcf", "#ffffff"]
+
+[themes.paper]
+# Ink, for light wallpapers.
+border = "#1a1a1a"
+text = "#111111"
+accent = "#000000"
+gradient = ["#8a8a86", "#4a4a48", "#0a0a0a"]
+
+[themes.dust]
+# Burnt ink, for orange ones.
+border = "#1a0700"
+text = "#1a0700"
+accent = "#0a0200"
+gradient = ["#7a2c00", "#3a1200", "#0a0200"]
+
+# Gradient presets, in the order the settings screen's gradient row steps through
+# (◀ preset ▶). Each is bottom to top, 3, 5 or 7 colors; a gradient that matches none
+# shows as "custom". Edit one, add one (a line), or share one by sharing its line.
+[gradients]
+btop = ["#4897d4", "#5474e8", "#ff40b6"]
+ember = ["#5a1a00", "#e6500a", "#ffc46b"]
+ice = ["#1d4e89", "#4897d4", "#d8f0ff"]
+forest = ["#1f3d2b", "#3d7b46", "#a8d08d"]
+synth = ["#2b1055", "#7597de", "#ff40b6", "#ff9a5a", "#ffe66b"]
+spectrum = ["#4848ff", "#48c8ff", "#48ff7a", "#ffd848", "#ff4848"]
+mono = ["#eeeeee", "#eeeeee", "#eeeeee"]

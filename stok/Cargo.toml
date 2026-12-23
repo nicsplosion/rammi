@@ -1,0 +1,22 @@
+[package]
+name = "stok"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Stock and crypto prices with sparklines in a small desktop box, for the terminal or a Wayland panel"
+
+[dependencies]
+rammi = { path = "../rammi", features = ["cli"] }
+ratatui = "0.30.2"
+unicode-width = "0.2"
+chrono = "0.4.46"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "1.2"
+clap = { version = "4.6", features = ["derive"] }
+ureq = "3.6"
+
+[dev-dependencies]
+# The built-in themes only, whatever rammi.toml the machine has.
+rammi = { path = "../rammi", features = ["testing"] }

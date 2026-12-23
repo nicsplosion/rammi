@@ -1,0 +1,94 @@
+#!/bin/sh
+# install: copy a built rammi to a prefix.
+#
+#   install [--prefix DIR] [--from DIR] [-n]    install (default prefix: ~/.local)
+#   install --uninstall [--prefix DIR] [-n]     remove what this script installed
+#
+# Build first: cargo build --release. The newest of target/release and target/dist is used
+# unless --from names a directory of binaries.
+#
+#   <prefix>/bin/rammi, rammi-setup      the commands
+#   <prefix>/lib/rammi/                  the panels' programs, which `rammi <panel>` runs
+#   <prefix>/share/rammi/themes.toml     the themes `rammi setup init` starts from
+#
+# Configs (~/.config/rammi and each panel's own) are never touched. With -n, prints what it
+# would do.
+set -eu
+
+PROGRAMS="timi vedr omr fregn stok verk kvik proc timr systm editor draga"
+PREFIX=$HOME/.local
+FROM=
+DRY=
+UNINSTALL=
+
+die() {
+    echo "install: $*" >&2
+    exit 1
+}
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --prefix) [ $# -ge 2 ] || die "--prefix needs a directory"; PREFIX=$2; shift 2 ;;
+        --from) [ $# -ge 2 ] || die "--from needs a directory"; FROM=$2; shift 2 ;;
+        --uninstall) UNINSTALL=1; shift ;;
+        -n) DRY=1; shift ;;
+        -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown option $1 (--help)" ;;
+    esac
+done
+
+run() {
+    if [ -n "$DRY" ]; then echo "would run: $*"; else "$@"; fi
+}
+
+if [ -n "$UNINSTALL" ]; then
+    run rm -f "$PREFIX/bin/rammi" "$PREFIX/bin/rammi-setup"
+    run rm -rf "$PREFIX/lib/rammi" "$PREFIX/share/rammi"
+    echo "removed rammi from $PREFIX (configs and login services are left: rammi-setup disable)"
+    exit 0
+fi
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+
+# The folder with rammi-setup and themes.toml: beside this script in a release tree, or
+# the library's folder in a checkout of separate repos.
+first() {
+    for f in "$@"; do
+        if [ -e "$f" ]; then echo "$f"; return; fi
+    done
+}
+SETUP=$(first "$HERE/rammi-setup" "$HERE/tools/rammi-setup" "$HERE/rammi/tools/rammi-setup")
+THEMES=$(first "$HERE/themes.toml" "$HERE/../themes.toml" "$HERE/rammi/themes.toml")
+[ -n "$SETUP" ] || die "rammi-setup not found near $HERE"
+[ -n "$THEMES" ] || die "themes.toml not found near $HERE"
+
+if [ -z "$FROM" ]; then
+    for root in "$HERE" "$HERE/.." "$HERE/../.."; do
+        for profile in dist release; do
+            d=$root/target/$profile
+            [ -x "$d/rammi" ] || continue
+            if [ -z "$FROM" ] || [ "$d/rammi" -nt "$FROM/rammi" ]; then FROM=$d; fi
+        done
+        [ -z "$FROM" ] || break
+    done
+fi
+[ -n "$FROM" ] || die "nothing built: cargo build --release"
+FROM=$(cd "$FROM" && pwd)
+for p in rammi $PROGRAMS; do
+    [ -x "$FROM/$p" ] || die "$FROM/$p is missing: cargo build --release"
+done
+
+run mkdir -p "$PREFIX/bin" "$PREFIX/lib/rammi" "$PREFIX/share/rammi"
+run install -m 755 "$FROM/rammi" "$PREFIX/bin/rammi"
+run install -m 755 "$SETUP" "$PREFIX/bin/rammi-setup"
+for p in $PROGRAMS; do
+    run install -m 755 "$FROM/$p" "$PREFIX/lib/rammi/$p"
+done
+run install -m 644 "$THEMES" "$PREFIX/share/rammi/themes.toml"
+
+echo "installed rammi from $FROM to $PREFIX"
+case ":$PATH:" in
+    *":$PREFIX/bin:"*) ;;
+    *) echo "note: $PREFIX/bin is not on your PATH" ;;
+esac
+echo "next: rammi setup init, then rammi clock (or rammi help)"

@@ -1,0 +1,11 @@
+// zellij --new-session-with-layout rammi.kdl: the clock and the weather side by side, the
+// now-playing box under them. Needs timi, vedr and omr on PATH.
+layout {
+    pane split_direction="vertical" {
+        pane split_direction="horizontal" size="42%" {
+            pane command="timi"
+            pane command="omr" size=7
+        }
+        pane command="vedr"
+    }
+}

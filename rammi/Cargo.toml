@@ -1,0 +1,28 @@
+[package]
+name = "rammi"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Shared parts of the rammi desktop widgets: colors, settings rows, color picker, kitty panel"
+
+[dependencies]
+ratatui = "0.30.2"
+base64 = "0.23"
+unicode-width = "0.2"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = { version = "1.2.3", features = ["preserve_order"] }
+rustix = { version = "1.1", features = ["event", "process", "shm"] }
+signal-hook = "0.3.18"
+serde_json = "1.0"
+clap = { version = "4.6", features = ["derive"], optional = true }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
+
+[features]
+# rammi::cli: the common flags and starting a widget (terminal, --panel, --in-panel).
+cli = ["dep:clap"]
+# rammi::thumb: small pictures (covers, headline images) as dots, blocks or themselves.
+thumb = ["dep:image"]
+# For a panel's own tests (its dev-dependency on rammi turns this on): the themes and
+# presets are the built-in ones, never the rammi.toml of whoever runs the tests.
+testing = []

@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""music-box: a now-playing box for the terminal or the desktop.
+
+  🭽▔ Artist – Title ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ◀◀  ❚❚  ▶▶ ▔🭾
+  ▏ █ ▅ █ ▆ ▃ ▁ ▄ ▇ ▅ ▂   audio bars (cava)   ▆ ▕
+  ▏ █ █ █ █ ▆ ▃ █ █ █ ▆ ▂                     ▆ ▕   ← volume slider
+  🭼▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ 1:23 / 3:45 ▁🭿
+
+- Title: what's playing (playerctl/MPRIS: the first player in --players), or
+  "nothing playing".
+- Buttons (mouse): previous, play/pause, next. A click on the bottom edge seeks.
+- Bottom edge: progress bar in the box color, the rest dim, then the time.
+- Bars: cava's raw output, colored bottom to top along --gradient.
+- Volume: a vertical slider at the right of the inside, ten segments with gaps
+  between them, lit from the bottom up to the level (the top lit segment only
+  partly at an in-between level). Click or drag on it, or scroll the wheel
+  anywhere over the box (±5%). It is the player's own volume (MPRIS); for a
+  player without one, the system output (wpctl). The slider is drawn as a small
+  image (kitty graphics protocol) and the mouse is read in pixels (SGR-Pixels),
+  so the segments are pixel-exact and dragging is smooth.
+
+Run it in a kitty window sized to taste (e.g. 54x5 cells), or with --panel to
+open it as a borderless desktop panel (kitty's `kitten panel`, Wayland).
+Needs: Python 3.8+ (standard library only), playerctl, cava (PipeWire), kitty.
+"""
+import argparse, base64, fcntl, os, re, select, shlex, struct, signal, subprocess, sys, termios, time, unicodedata
+
+ap = argparse.ArgumentParser(prog="music-box", formatter_class=argparse.RawDescriptionHelpFormatter,
+                             description=__doc__.split("\n\n", 1)[0])
+ap.add_argument("--color", default="#ff40b6", help="box, progress and slider color (default %(default)s)")
+ap.add_argument("--title-color", default="#eeeeee", help="title, buttons and time color (default %(default)s)")
+ap.add_argument("--fill", default="#010101", help="inside color (default %(default)s); with --panel it is "
+                "made translucent by --tint")
+ap.add_argument("--gradient", default="#4897d4,#5474e8,#ff40b6",
+                help="audio bar colors, bottom to top, comma-separated (default %(default)s)")
+ap.add_argument("--players", default="%any", help="playerctl player order, e.g. spotify,%%any (default %(default)s)")
+pn = ap.add_argument_group("desktop panel (--panel)")
+pn.add_argument("--panel", action="store_true", help="open as a desktop panel with kitty instead of in this terminal")
+pn.add_argument("--width", type=int, default=540, help="panel width in px (default %(default)s)")
+pn.add_argument("--height", type=int, default=110, help="panel height in px (default %(default)s)")
+pn.add_argument("--x", type=int, default=40, help="px from the left of the screen (default %(default)s)")
+pn.add_argument("--y", type=int, default=40, help="px from the top of the screen (default %(default)s)")
+pn.add_argument("--output", default="", help="monitor name, e.g. DP-1 (default: the focused one)")
+pn.add_argument("--font-size", type=float, default=10, help="kitty font size (default %(default)s)")
+pn.add_argument("--tint", type=float, default=0.35, help="opacity of the inside color, 0-1 (default %(default)s)")
+ARGS = ap.parse_args()
+
+BOX, FG, FILL = ARGS.color, ARGS.title_color, ARGS.fill
+DIM = "#404040"
+GRADIENT = ARGS.gradient.split(",")
+PLAYERS = ARGS.players
+IDLE = "nothing playing"
+CAVA_CONF = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "music-box-cava-%d.conf" % os.getpid())
+BLOCKS = " ▁▂▃▄▅▆▇█"
+VOL_SEGS = 10     # volume slider segments
+VOL_GAP = 2       # px between segments
+VOL_PAD = 2       # px above and below the slider
+VOL_STEP = 0.05   # per mouse-wheel notch
+VOL_IMG = 7       # kitty image id of the slider
+# The border is drawn on the outer edge of the edge cells (one-eighth blocks)
+# rather than through their middle (╭─╮), so it sits exactly where the window,
+# and any blur behind it, ends.
+TL, TOP, TR, SIDE_L, SIDE_R, BL, BOT, BR = "🭽", "▔", "🭾", "▏", "▕", "🭼", "▁", "🭿"
+
+
+def open_panel():
+    """Re-run this script inside a kitty desktop panel (no window decorations,
+    below other windows, never takes keyboard focus; the mouse still works)."""
+    argv = [a for a in sys.argv[1:] if a != "--panel"]
+    cmd = ["kitten", "panel", "--edge=none", "--layer=bottom", "--focus-policy=not-allowed",
+           "--app-id=music-box", "--columns=%dpx" % ARGS.width, "--lines=%dpx" % ARGS.height,
+           "--margin-left=%d" % ARGS.x, "--margin-top=%d" % ARGS.y,
+           "-o", "font_size=%g" % ARGS.font_size, "-o", "background_opacity=0",
+           "-o", "window_padding_width=0", "-o", "cursor_blink_interval=0",
+           "-o", "confirm_os_window_close=0",
+           "-o", "transparent_background_colors=%s@%g" % (FILL, ARGS.tint)]
+    if ARGS.output:
+        cmd.append("--output-name=%s" % ARGS.output)
+    cmd += [sys.executable, os.path.abspath(__file__), *argv]
+    try:
+        os.execvp(cmd[0], cmd)
+    except OSError as e:
+        sys.exit("music-box: can't run %s (%s); --panel needs kitty" % (shlex.join(cmd[:2]), e))
+
+
+def rgb(c):
+    return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def fgc(c):
+    return "\x1b[38;2;%d;%d;%dm" % rgb(c)
+
+
+# Every color carries the FILL background, so the border, title and time rows
+# are tinted like the inside and the whole panel is one even shade.
+BG = "\x1b[48;2;%d;%d;%dm" % rgb(FILL)
+B, T, D, R = BG + fgc(BOX), BG + "\x1b[1m" + fgc(FG), BG + fgc(DIM), "\x1b[0m"
+
+
+def width(s):
+    return sum(0 if unicodedata.combining(ch) else 2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in s)
+
+
+def cut(s, w):
+    if width(s) <= w:
+        return s
+    out = ""
+    for ch in s:
+        if width(out + ch) > w - 1:
+            break
+        out += ch
+    return out + "…"
+
+
+def mix(stops, f):  # color along the gradient, f in 0..1
+    f = min(max(f, 0.0), 1.0) * (len(stops) - 1)
+    i = min(int(f), len(stops) - 2)
+    a, b = rgb(stops[i]), rgb(stops[i + 1])
+    t = f - i
+    return "\x1b[38;2;%d;%d;%dm" % tuple(round(a[k] + (b[k] - a[k]) * t) for k in range(3))
+
+
+def mmss(s):
+    return "%d:%02d" % (s // 60, s % 60)
+
+
+class Box:
+    def __init__(self):
+        self.rows = self.cols = 0
+        self.title, self.playing, self.has_player, self.pos, self.len = IDLE, False, False, 0, 0
+        self.ctl_at = self.ctl_len = self.bar = 0
+        self.cw, self.ch = 10, 22   # cell size in px (read from the terminal)
+        self.vol, self.vol_sys, self.vol_hold = None, False, 0
+        self.dragging, self.vol_sent = False, 0
+        self.values = []
+        self.cava = None
+        self.buf = b""
+
+    # --- player ---------------------------------------------------------------
+    def update_music(self):
+        try:
+            out = subprocess.run(
+                ["playerctl", "-p", PLAYERS, "metadata", "--format",
+                 "{{status}}\t{{artist}}\t{{title}}\t{{position}}\t{{mpris:length}}\t{{volume}}"],
+                capture_output=True, text=True, timeout=2).stdout.splitlines()
+        except (OSError, subprocess.TimeoutExpired):
+            out = []
+        f = (out[0].split("\t") if out else []) + [""] * 6
+        st, artist, song = f[0], f[1], f[2]
+        num = lambda v: int(v) // 1000000 if v.strip().isdigit() else 0
+        self.has_player, self.playing = bool(st), st == "Playing"
+        if song:
+            self.title = "%s – %s" % (artist, song) if artist else song
+            self.pos, self.len = num(f[3]), num(f[4])
+        else:
+            self.title, self.pos, self.len = IDLE, 0, 0
+        if time.monotonic() >= self.vol_hold:  # not right after a change (the player lags)
+            self.vol_sys = self.has_player and not f[5].strip()
+            self.vol = self.system_volume() if self.vol_sys else float(f[5]) if self.has_player else None
+
+    def system_volume(self):
+        try:
+            out = subprocess.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+                                 capture_output=True, text=True, timeout=2).stdout
+            return float(out.split()[1])
+        except (OSError, subprocess.TimeoutExpired, IndexError, ValueError):
+            return None
+
+    def set_volume(self, v, apply=True):
+        if self.vol is None:
+            return
+        self.vol = v = round(min(max(v, 0.0), 1.0), 2)
+        self.vol_hold = time.monotonic() + 1.5
+        if not apply:
+            return
+        self.vol_sent = time.monotonic()
+        cmd = (["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", str(v)] if self.vol_sys
+               else ["playerctl", "-p", PLAYERS, "volume", str(v)])
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    def state(self):
+        return (self.title, self.playing, self.has_player, self.pos, self.len, self.vol_steps())
+
+    def vol_steps(self):
+        return None if self.vol is None else round(self.vol * 100)
+
+    # The slider: one cell wide (like a cava bar), the inside rows tall, in the
+    # cell two left of the right edge (so it sits in the middle of the space
+    # between the last cava bar and the border).
+    def vol_col(self):
+        return self.cols - 2
+
+    def vol_area(self):  # pixel rows of the slider in the panel: top, height, segment height
+        H = (self.rows - 2) * self.ch
+        seg = max(1, (H - 2 * VOL_PAD - (VOL_SEGS - 1) * VOL_GAP) // VOL_SEGS)  # whole px, all equal
+        h = VOL_SEGS * seg + (VOL_SEGS - 1) * VOL_GAP
+        return self.ch + (H - h) // 2, h, seg
+
+    def vol_at_px(self, py):  # volume for a pointer pixel row
+        top, h, _ = self.vol_area()
+        return (top + h - py) / h
+
+    def on_slider(self, px, py):
+        x = px // self.cw + 1
+        return self.vol is not None and self.vol_col() - 1 <= x <= self.vol_col() + 1 \
+            and self.ch <= py < (self.rows - 1) * self.ch
+
+
+    def player(self, *cmd):
+        subprocess.run(["playerctl", "-p", PLAYERS, *cmd], capture_output=True, timeout=2)
+        time.sleep(0.2)  # let the player catch up before reading its state again
+
+    def click(self, px, py):
+        x, y = px // self.cw + 1, py // self.ch + 1
+        if self.on_slider(px, py):
+            self.dragging = True
+            self.set_volume(self.vol_at_px(py))
+            return True
+        if y <= 2 and self.ctl_len and self.ctl_at <= x < self.ctl_at + self.ctl_len:
+            third = (x - self.ctl_at) * 3 // self.ctl_len   # previous, play/pause, next
+            self.player(("previous", "play-pause", "next")[min(third, 2)])
+        elif y >= self.rows - 1 and self.bar and 2 <= x <= self.bar + 1:
+            self.player("position", str(self.len * (x - 2) // self.bar))
+        else:
+            return False
+        return True
+
+    # --- drawing --------------------------------------------------------------
+    def top_edge(self):
+        cols, ctl, right, maxw = self.cols, "", TR, self.cols - 6
+        if self.has_player:
+            ctl = " ◀◀  %s  ▶▶ " % ("❚❚" if self.playing else " ▶")
+            self.ctl_len, self.ctl_at = len(ctl), cols - len(ctl) - 1
+            right = "%s%s%s%s%s" % (T, ctl, R, B, TOP + TR)
+            maxw -= len(ctl) + 2
+        else:
+            self.ctl_len = 0
+        t = cut(self.title, max(maxw, 1))
+        # "🭽▔ title ▔▔▔ ◀◀  ❚❚  ▶▶ ▔🭾": the title and buttons are gaps in the top line
+        used = 3 + width(t) + 1 + (len(ctl) + 1 if ctl else 0)
+        return "\x1b[1;1H%s%s%s%s %s %s%s%s%s%s" % (B, TL, TOP, T, t, R, B, TOP * max(0, cols - 1 - used), right, R)
+
+    def bottom_edge(self):
+        cols = self.cols
+        if self.len <= 0:
+            self.bar = 0
+            return "\x1b[%d;1H%s%s%s%s%s" % (self.rows, B, BL, BOT * (cols - 2), BR, R)
+        lab = " %s / %s " % (mmss(self.pos), mmss(self.len))
+        self.bar = bar = max(0, cols - 3 - len(lab))
+        fill = min(bar, bar * self.pos // self.len)
+        return "\x1b[%d;1H%s%s%s%s%s%s%s%s%s%s%s%s" % (
+            self.rows, B, BL, BOT * fill, D, BOT * (bar - fill), R, T, lab, R, B, BOT + BR, R)
+
+    def slider(self):
+        """The volume slider as a kitty image placed over its cell (replaced on
+        every change: same image id and placement id)."""
+        if self.vol is None or self.rows < 3:
+            return "\x1b_Ga=d,d=i,i=%d,q=2\x1b\\" % VOL_IMG
+        w, (top, h, seg_h) = self.cw, self.vol_area()
+        H = (self.rows - 2) * self.ch              # the image covers the inside rows
+        bottom = top - self.ch + h                 # slider bottom, in image rows
+        on, off = rgb(BOX) + (255,), rgb(DIM) + (255,)
+        pitch = seg_h + VOL_GAP
+        lit_px = self.vol * VOL_SEGS               # in segments, from the bottom
+        rows = []
+        for y in range(H):
+            up = bottom - y - 0.5                  # px above the slider's bottom
+            if not (0 <= up < h):
+                rows.append(bytes(4 * w)); continue
+            k, f = divmod(up, pitch)               # segment, px into it
+            if f >= seg_h:                         # in a gap
+                rows.append(bytes(4 * w)); continue
+            c = on if k + f / seg_h < lit_px else off
+            rows.append(bytes(c) * w)
+        data = base64.b64encode(b"".join(rows))
+        chunks = [data[i:i + 4096] for i in range(0, len(data), 4096)] or [b""]
+        out = ["\x1b7\x1b[2;%dH" % self.vol_col()]
+        for n, c in enumerate(chunks):
+            more = 1 if n < len(chunks) - 1 else 0
+            ctl = ("a=T,f=32,s=%d,v=%d,i=%d,p=1,C=1,q=2,m=%d" % (w, H, VOL_IMG, more)) if n == 0 else "m=%d" % more
+            out.append("\x1b_G%s;%s\x1b\\" % (ctl, c.decode()))
+        out.append("\x1b8")
+        return "".join(out)
+
+    def frame(self):
+        s = ["\x1b[2J", self.top_edge()]
+        inside = BG + " " * (self.cols - 2) + R
+        for r in range(2, self.rows):
+            s.append("\x1b[%d;1H%s%s%s%s\x1b[%d;%dH%s" % (r, B, SIDE_L, inside, B, r, self.cols, SIDE_R))
+        s.append(self.bottom_edge())
+        return "".join(s)
+
+    def bars(self):
+        h, w = self.rows - 2, self.cols - 2
+        if h < 1 or w < 3:
+            return ""
+        s = []
+        for k in range(h):  # k = 0 is the bottom row
+            line = [" "] * w
+            for i, v in enumerate(self.values[:self.nbars()]):
+                line[1 + 2 * i] = BLOCKS[min(8, max(0, v - k * 8))]
+            s.append("\x1b[%d;2H%s%s%s" % (self.rows - 1 - k, BG, mix(GRADIENT, k / max(1, h - 1)), "".join(line)))
+        return "".join(s) + R
+
+    def nbars(self):  # leaves room at the right for the volume slider
+        return max(1, (self.cols - 6) // 2)
+
+    # --- cava -----------------------------------------------------------------
+    def start_cava(self):
+        self.stop_cava()
+        h = max(1, self.rows - 2)
+        with open(CAVA_CONF, "w") as f:
+            f.write(f"""[general]
+framerate = 30
+bars = {self.nbars()}
+sleep_timer = 5
+[input]
+method = pipewire
+source = auto
+[output]
+method = raw
+raw_target = /dev/stdout
+data_format = ascii
+ascii_max_range = {h * 8}
+bar_delimiter = 59
+frame_delimiter = 10
+channels = mono
+mono_option = average
+[smoothing]
+noise_reduction = 77
+""")
+        try:
+            self.cava = subprocess.Popen(["cava", "-p", CAVA_CONF], stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            os.set_blocking(self.cava.stdout.fileno(), False)
+        except OSError:
+            self.cava = None
+        self.buf, self.values = b"", []
+
+    def stop_cava(self):
+        if self.cava and self.cava.poll() is None:
+            self.cava.terminate()
+            try:
+                self.cava.wait(1)
+            except subprocess.TimeoutExpired:
+                self.cava.kill()
+        self.cava = None
+
+    def read_cava(self):  # -> True if the bars changed
+        try:
+            data = os.read(self.cava.stdout.fileno(), 65536)
+        except BlockingIOError:
+            return False
+        if not data:  # cava quit
+            self.stop_cava()
+            return False
+        self.buf += data
+        *done, self.buf = self.buf.split(b"\n")
+        if not done:
+            return False
+        vals = [int(v) for v in done[-1].split(b";") if v.strip().isdigit()]
+        if vals == self.values:
+            return False
+        self.values = vals
+        return True
+
+
+def main():
+    box = Box()
+    out = lambda s: s and os.write(1, s.encode())
+    resized = [True]
+    signal.signal(signal.SIGWINCH, lambda *_: resized.__setitem__(0, True))
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
+    old = termios.tcgetattr(0)
+    new = termios.tcgetattr(0)
+    new[3] &= ~(termios.ECHO | termios.ICANON)
+    termios.tcsetattr(0, termios.TCSANOW, new)
+    # no cursor; report mouse buttons and drags (1002) with pixel positions (SGR-Pixels, 1016)
+    out("\x1b[?25l\x1b[?1002h\x1b[?1016h")
+    clicks = b""
+    next_poll = cava_retry = 0
+    try:
+        box.update_music()
+        while True:
+            now = time.monotonic()
+            if resized[0]:
+                resized[0] = False
+                size = os.get_terminal_size()
+                box.rows, box.cols = size.lines, size.columns
+                try:
+                    _, _, xp, yp = struct.unpack("HHHH", fcntl.ioctl(1, termios.TIOCGWINSZ, b"\0" * 8))
+                    if xp and yp:
+                        box.cw, box.ch = xp // box.cols, yp // box.rows
+                except OSError:
+                    pass
+                if box.rows >= 3 and box.cols >= 12:
+                    out(box.frame() + box.slider())
+                    box.start_cava()
+            if box.cava is None and now >= cava_retry and box.rows >= 3:
+                box.start_cava()
+                cava_retry = now + 5
+            if now >= next_poll:
+                before = box.state()
+                box.update_music()
+                if box.state()[:5] != before[:5]:
+                    out(box.top_edge() + box.bottom_edge())
+                if box.state()[5] != before[5] and not box.dragging:
+                    out(box.slider())
+                next_poll = now + 1
+            fds = [0] + ([box.cava.stdout] if box.cava else [])
+            ready, _, _ = select.select(fds, [], [], max(0.05, next_poll - time.monotonic()))
+            if box.cava and box.cava.stdout in ready and box.read_cava():
+                out(box.bars())
+            if 0 in ready:
+                clicks += os.read(0, 1024)
+                for b, x, y, kind in re.findall(rb"\x1b\[<(\d+);(\d+);(\d+)([Mm])", clicks):
+                    b, px, py = int(b), int(x) - 1, int(y) - 1
+                    if kind == b"m":                      # button released
+                        if box.dragging:
+                            box.dragging = False
+                            box.set_volume(box.vol)       # the final level, for sure
+                    elif b == 0:                          # left press
+                        if box.click(px, py):
+                            next_poll = 0
+                            out(box.slider())
+                    elif b == 32 and box.dragging:        # drag with the left button
+                        # show at once; tell the player at most ~12 times a second
+                        box.set_volume(box.vol_at_px(py), time.monotonic() - box.vol_sent > 0.08)
+                        out(box.slider())
+                    elif b in (64, 65) and box.vol is not None:   # mouse wheel up / down
+                        box.set_volume(box.vol + (VOL_STEP if b == 64 else -VOL_STEP))
+                        out(box.slider())
+                clicks = clicks[clicks.rfind(b"\x1b"):] if not clicks.endswith((b"M", b"m")) else b""
+    finally:
+        box.stop_cava()
+        try:
+            os.unlink(CAVA_CONF)
+        except OSError:
+            pass
+        out("\x1b_Ga=d,d=i,i=%d,q=2\x1b\\\x1b[?1002l\x1b[?1016l\x1b[?25h\x1b[0m" % VOL_IMG)
+        termios.tcsetattr(0, termios.TCSANOW, old)
+
+
+if __name__ == "__main__":
+    for tool in ("playerctl", "cava"):
+        if not any(os.access(os.path.join(d, tool), os.X_OK) for d in os.environ.get("PATH", "").split(os.pathsep)):
+            sys.exit("music-box: %s is not installed" % tool)
+    if ARGS.panel:
+        open_panel()
+    if not sys.stdin.isatty():
+        sys.exit("music-box: run it in a terminal (kitty), or with --panel")
+    main()

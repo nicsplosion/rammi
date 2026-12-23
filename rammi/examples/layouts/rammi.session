@@ -1,0 +1,7 @@
+# kitty --session rammi.session: the same in kitty's own splits, where pixel mouse and
+# pictures work too. Needs timi, vedr and omr on PATH.
+layout splits
+launch --title timi timi
+launch --location=vsplit --title vedr vedr
+focus_matching_window title:^timi$
+launch --location=hsplit --title omr omr

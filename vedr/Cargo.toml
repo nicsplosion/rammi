@@ -1,0 +1,22 @@
+[package]
+name = "vedr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "The weather for the terminal (tmux too) or a Wayland desktop panel"
+
+[dependencies]
+rammi = { path = "../rammi", features = ["cli"] }
+ratatui = "0.30.2"
+unicode-width = "0.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+clap = { version = "4.6.10", features = ["derive"] }
+chrono = { version = "0.4.46", features = ["serde"] }
+ureq = { version = "3.6.0", features = ["json"] }
+
+[dev-dependencies]
+# The built-in themes only, whatever rammi.toml the machine has.
+rammi = { path = "../rammi", features = ["testing"] }

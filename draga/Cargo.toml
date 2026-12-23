@@ -1,0 +1,14 @@
+[package]
+name = "draga"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Drag or resize a desktop widget panel to a new spot (Wayland overlay), for the rammi widgets"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+fontdue = "0.9"
+smithay-client-toolkit = "0.21.1"
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }

@@ -1,0 +1,226 @@
+#!/bin/sh
+# rammi-setup: the shared theme file, and which panels run on the desktop from login (a
+# systemd user service each).
+#
+#   rammi-setup init               write ~/.config/rammi/rammi.toml (kept if it exists)
+#   rammi-setup list               the panels, and which run on the desktop
+#   rammi-setup enable  <p>...     run on the desktop at login, and start now (--no-start:
+#                                 at login only)
+#   rammi-setup disable <p>...     stop, and don't start at login
+#   rammi-setup start   <p>...     start (again) now, e.g. after closing it
+#
+# <p> is a panel: clock, weather, music, news, stocks, todo, timer, view, settings, or one of the
+# system's: cpu, mem, net, gpu, disk, battery, info. The programs' own names work too (timi,
+# omr, systm-cpu). With -n first, prints what it would do instead. The programs are found
+# in ../lib/rammi beside an installed copy of this script, else on PATH, else built in the
+# rammi checkout this script is in.
+set -eu
+
+WIDGETS="omr timi vedr fregn stok verk timr proc kvik editor"
+BOXES="cpu mem net gpu disk battery info"
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+UNITS=$CONFIG/systemd/user
+HERE=$(cd "$(dirname "$0")" && pwd)
+FAMILY=$(cd "$HERE/../.." && pwd)
+# An installed copy: <prefix>/bin/rammi-setup, with the programs and themes beside it.
+LIB=$HERE/../lib/rammi
+SHARE=$HERE/../share/rammi
+
+DRY=
+if [ "${1:-}" = -n ]; then DRY=1; shift; fi
+
+run() {
+    if [ -n "$DRY" ]; then echo "would run: $*"; else "$@"; fi
+}
+
+die() {
+    echo "rammi-setup: $*" >&2
+    exit 1
+}
+
+# The program behind <w>: systm-cpu is systm.
+program() {
+    case $1 in systm-*) echo systm ;; *) echo "$1" ;; esac
+}
+
+# <p> as the script and the units know it (timi, systm-cpu), from either name.
+canon() {
+    case $1 in
+        clock) echo timi ;; weather) echo vedr ;; music) echo omr ;; news) echo fregn ;;
+        stocks) echo stok ;; todo) echo verk ;; timer) echo timr ;; procs) echo proc ;;
+        view) echo kvik ;; settings) echo editor ;;
+        cpu | mem | net | gpu | disk | battery | info) echo "systm-$1" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# The name users read: the other way round.
+shown() {
+    case $1 in
+        timi) echo clock ;; vedr) echo weather ;; omr) echo music ;; fregn) echo news ;;
+        stok) echo stocks ;; verk) echo todo ;; timr) echo timer ;; proc) echo procs ;;
+        kvik) echo view ;; editor) echo settings ;;
+        systm-*) echo "${1#systm-}" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+known() {
+    for w in $WIDGETS; do [ "$1" = "$w" ] && return 0; done
+    for b in $BOXES; do [ "$1" = "systm-$b" ] && return 0; done
+    return 1
+}
+
+binary() {
+    p=$(program "$1")
+    if [ -x "$LIB/$p" ]; then
+        echo "$(cd "$LIB" && pwd)/$p"
+    elif command -v "$p" >/dev/null 2>&1; then
+        command -v "$p"
+    elif [ -x "$FAMILY/$p/target/release/$p" ]; then
+        echo "$FAMILY/$p/target/release/$p"
+    fi
+}
+
+unit() {
+    echo "rammi-$1.service"
+}
+
+args() {
+    case $1 in systm-*) echo "${1#systm-} --panel" ;; *) echo "--panel" ;; esac
+}
+
+init() {
+    f=$CONFIG/rammi/rammi.toml
+    if [ -e "$f" ]; then
+        echo "kept $f"
+        return
+    fi
+    if [ -n "$DRY" ]; then echo "would write $f"; return; fi
+    mkdir -p "$CONFIG/rammi"
+    cat >"$f" <<TOML
+# Shared by every rammi panel. A panel's own file (~/.config/<program>/config.toml,
+# systm: ~/.config/systm/<box>.toml) wins over this one, key by key, so anything set
+# there (from its settings screen too) keeps that panel different.
+
+# corners (only the corners), off, or auto: no border inside tmux and zellij, whose
+# panes have their own.
+frame = "on"
+
+# Frame details after film HUD screens, all off by default (the rows under Frame).
+# [frame_style]
+# title = "chip"      # text, or the title as a filled chip in the accent color
+# ticks = "both"      # off, bottom, left or both: tick rulers along the edges
+# grid = true         # a faint dotted grid behind graphs, in line with the ticks
+# readout = true      # live text in the bottom right corner, where a panel has one
+
+# CPU cores for heavy drawing (3D, big pictures): 0 picks for you (half the cores, at
+# most 8), 1 keeps it on one.
+threads = 0
+
+# The theme, from [themes] at the end. A panel can pick another (its own file's
+# [colors] theme), and set single colors over it (border, text, accent, gradient).
+[colors]
+theme = "rammi"
+
+# How the desktop panels look. Each panel's place and size stay in its own file.
+[panel]
+font_size = 10.0
+# Opacity of the inside, 0-1.
+tint = 0.35
+# Rounded corners, logical px (needs rammi's kitty shaders: shaders/install.sh).
+# corner_radius = 9.0
+# A kitty config file for every panel, e.g. a font.
+# kitty_config = "/home/you/.config/kitty/panel.conf"
+# draga, which moves panels, is found on PATH, beside the panel's program or in the rammi
+# checkout; name a path only if it lives somewhere else.
+# draga = "/path/to/draga"
+
+# The themes, in the order the settings screen's Scheme row steps through (the first is
+# the default). Edit one and every panel using it follows; add one by pasting a block;
+# share one by sharing its block. rammi's own: themes.toml in the rammi repo.
+TOML
+    themes=$SHARE/themes.toml
+    [ -e "$themes" ] || themes=$FAMILY/rammi/themes.toml
+    sed '1,/^$/d' "$themes" >>"$f"
+    echo "wrote $f"
+}
+
+enable() {
+    known "$1" || die "no panel called $1 (rammi-setup list)"
+    bin=$(binary "$1")
+    [ -n "$bin" ] || die "$(program "$1") isn't installed, on PATH or built in $FAMILY"
+    u=$UNITS/$(unit "$1")
+    if [ -n "$DRY" ]; then
+        echo "would write $u: ExecStart=$bin $(args "$1")"
+    else
+        mkdir -p "$UNITS"
+        cat >"$u" <<UNIT
+[Unit]
+Description=rammi $(shown "$1") (kitty panel)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=$bin $(args "$1")
+# A panel closed from its settings exits 0 and stays closed until the next login (or
+# rammi-setup start $1).
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target
+UNIT
+    fi
+    run systemctl --user daemon-reload
+    if [ -n "$NOSTART" ]; then
+        run systemctl --user enable "$(unit "$1")"
+    else
+        run systemctl --user enable --now "$(unit "$1")"
+    fi
+}
+
+disable() {
+    known "$1" || die "no panel called $1"
+    run systemctl --user disable --now "$(unit "$1")"
+    run rm -f "$UNITS/$(unit "$1")"
+    run systemctl --user daemon-reload
+}
+
+list() {
+    for w in $WIDGETS $(for b in $BOXES; do printf 'systm-%s ' "$b"; done); do
+        bin=$(binary "$w")
+        if [ -z "$bin" ]; then
+            state="not installed"
+        elif [ -e "$UNITS/$(unit "$w")" ]; then
+            state="on the desktop, $(systemctl --user is-active "$(unit "$w")" 2>/dev/null || true)"
+        elif [ -e "$UNITS/$w.service" ]; then
+            state="on the desktop from a unit of its own ($w.service)"
+        else
+            state="-"
+        fi
+        printf '%-10s %s\n' "$(shown "$w")" "$state"
+    done
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case $cmd in
+    init) init ;;
+    list) list ;;
+    enable | disable)
+        NOSTART=
+        if [ "${1:-}" = --no-start ]; then NOSTART=1; shift; fi
+        [ $# -gt 0 ] || die "$cmd which? (rammi-setup list)"
+        for w in "$@"; do "$cmd" "$(canon "$w")"; done
+        ;;
+    start)
+        [ $# -gt 0 ] || die "start which?"
+        for w in "$@"; do
+            w=$(canon "$w")
+            known "$w" || die "no panel called $w"
+            run systemctl --user restart "$(unit "$w")"
+        done
+        ;;
+    *) sed -n '2,15s/^# \{0,1\}//p' "$0"; [ -z "$cmd" ] || exit 1 ;;
+esac

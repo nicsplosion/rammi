@@ -1,0 +1,19 @@
+[package]
+name = "kvik"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "A picture viewer drawn as an LED dot matrix, for a kitty panel or window"
+
+[dependencies]
+rammi = { path = "../rammi", features = ["cli"] }
+ratatui = "0.30.2"
+serde = { version = "1.0.230", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+toml = "1.2.3"
+
+[dev-dependencies]
+# The built-in themes only, whatever rammi.toml the machine has.
+rammi = { path = "../rammi", features = ["testing"] }

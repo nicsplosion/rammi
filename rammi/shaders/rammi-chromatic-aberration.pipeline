@@ -1,0 +1,19 @@
+# rammi chromatic aberration for kitty. Install with rammi's shaders/install.sh, then add to
+# kitty.conf:
+#
+#     custom_shaders rammi-chromatic-aberration
+#
+# and edit the values below (kitty recompiles when kitty.conf is reloaded with a new
+# custom_shaders value, or on restart).
+
+startgroup
+    # Redraw only when the window's content changes.
+    animation_step 0
+    # Red/blue split at the window's edges, device px (double it on a 2x screen).
+    var float SPLIT = 2.0
+    # 0 = the same split everywhere (misaligned color guns), 1 = growing toward the edges (a lens).
+    var float RADIAL = 0.65
+    # Direction of the even part, degrees: 0 = red to the right, 90 = red up.
+    var float ANGLE = 0.0
+    shaders rammi-chromatic-aberration.slang
+endgroup
