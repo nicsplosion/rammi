@@ -456,7 +456,12 @@ impl Widget for ProcList {
             ..inside
         };
         let lines = self.lines();
-        let cols = view::layout(body.width, view::pid_width(&self.procs), self.config.tree);
+        let cols = view::layout(
+            body.width,
+            view::pid_width(&self.procs),
+            view::user_width(&self.procs),
+            self.config.tree,
+        );
         let header = Style::new()
             .fg(color::color(d.colors.accent))
             .add_modifier(Modifier::BOLD);

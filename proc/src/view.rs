@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
+use unicode_width::UnicodeWidthStr;
 
 use crate::procs::Proc;
 
@@ -193,23 +194,28 @@ impl Col {
         }
     }
 
-    /// The width it needs; the command's is its least.
+    /// The width it needs; the command's and the user's are their least.
     fn width(self, pid_w: u16) -> u16 {
         match self {
             Col::Pid => pid_w,
             Col::Name => 15,
             Col::Cmd => 8,
             Col::Threads => 3,
-            Col::User => 8,
+            Col::User => USER_MIN,
             Col::Mem | Col::Cpu | Col::Bar => 5,
         }
     }
 }
 
+/// The user column's least and most cells.
+const USER_MIN: u16 = 8;
+const USER_MAX: u16 = 12;
+
 /// The columns that fit `width` cells (a space between each) and their widths. Columns
-/// drop in `Col::DROP` order, then the name narrows; the room left over goes to the command,
-/// or without one (a tree has none) to the name. `pid_w`: the longest pid's digits.
-pub fn layout(width: u16, pid_w: u16, tree: bool) -> Vec<(Col, u16)> {
+/// drop in `Col::DROP` order, then the name narrows; the room left over goes to the user, up
+/// to `user_w`, then to the command, or without one (a tree has none) to the name. `pid_w`:
+/// the longest pid's digits.
+pub fn layout(width: u16, pid_w: u16, user_w: u16, tree: bool) -> Vec<(Col, u16)> {
     let mut cols: Vec<Col> = Col::ORDER
         .iter()
         .copied()
@@ -225,7 +231,12 @@ pub fn layout(width: u16, pid_w: u16, tree: bool) -> Vec<(Col, u16)> {
         cols.retain(|c| c != drop);
     }
     let mut out: Vec<(Col, u16)> = cols.iter().map(|&c| (c, c.width(pid_w))).collect();
-    let total = need(&cols);
+    let mut total = need(&cols);
+    if let Some((_, w)) = out.iter_mut().find(|(c, _)| *c == Col::User) {
+        let more = user_w.saturating_sub(*w).min(width.saturating_sub(total));
+        *w += more;
+        total += more;
+    }
     let grow = if cols.contains(&Col::Cmd) {
         Col::Cmd
     } else {
@@ -248,6 +259,12 @@ pub fn layout(width: u16, pid_w: u16, tree: bool) -> Vec<(Col, u16)> {
 pub fn pid_width(procs: &[Proc]) -> u16 {
     let max = procs.iter().map(|p| p.pid).max().unwrap_or(0);
     (max.to_string().len() as u16).max(3)
+}
+
+/// Cells for the longest user name, within the column's limits.
+pub fn user_width(procs: &[Proc]) -> u16 {
+    let max = procs.iter().map(|p| p.user.width()).max().unwrap_or(0);
+    (max as u16).clamp(USER_MIN, USER_MAX)
 }
 
 /// `12.3`, `100`, `0.0`: CPU % in five cells.
@@ -371,7 +388,10 @@ pub mod tests {
     }
 
     fn cols(width: u16, tree: bool) -> Vec<Col> {
-        layout(width, 5, tree).into_iter().map(|(c, _)| c).collect()
+        layout(width, 5, 8, tree)
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect()
     }
 
     #[test]
@@ -379,7 +399,7 @@ pub mod tests {
         use Col::*;
         let all = [Pid, Name, Cmd, Threads, User, Mem, Cpu, Bar];
         assert_eq!(cols(80, false), all);
-        let wide = layout(80, 5, false);
+        let wide = layout(80, 5, 8, false);
         assert_eq!(
             wide.iter().map(|c| c.1).sum::<u16>() + 7,
             80,
@@ -390,14 +410,36 @@ pub mod tests {
         assert_eq!(cols(44, false), [Pid, Name, User, Mem, Cpu]);
         assert_eq!(cols(36, false), [Pid, Name, Mem, Cpu]);
         assert_eq!(cols(27, false), [Name, Mem, Cpu]);
-        let narrow = layout(20, 5, false);
+        let narrow = layout(20, 5, 8, false);
         assert_eq!(narrow, [(Name, 8), (Mem, 5), (Cpu, 5)], "the name narrows");
         assert_eq!(cols(80, true), [Pid, Name, Threads, User, Mem, Cpu, Bar]);
         assert!(
-            layout(80, 5, true)[1].1 > 15,
+            layout(80, 5, 8, true)[1].1 > 15,
             "a tree's names take the room"
         );
         assert_eq!(cols(11, false), [Mem, Cpu]);
+    }
+
+    #[test]
+    fn long_user_names_take_spare_room() {
+        let user = |width, user_w, tree| {
+            let l = layout(width, 5, user_w, tree);
+            assert_eq!(
+                l.iter().map(|c| c.1).sum::<u16>() + l.len() as u16 - 1,
+                width
+            );
+            l.into_iter().find(|c| c.0 == Col::User).unwrap().1
+        };
+        assert_eq!(user(80, 8, false), 8);
+        assert_eq!(user(80, 11, false), 11);
+        assert_eq!(user(80, 11, true), 11);
+        assert_eq!(user(44, 11, false), 10, "only what is left over");
+        let mut p = sample();
+        assert_eq!(user_width(&p), 8);
+        p[0].user = "elevenchars".into();
+        assert_eq!(user_width(&p), 11);
+        p[0].user = "a-very-long-user-name".into();
+        assert_eq!(user_width(&p), 12);
     }
 
     #[test]
