@@ -254,7 +254,7 @@ pub fn sample_list() -> Vec<Proc> {
         ppid,
         name: name.into(),
         cmd: cmd.into(),
-        user: if pid < 900 { "root" } else { "alex" }.into(),
+        user: if pid < 900 { "root" } else { "nicsplosion" }.into(),
         uid: if pid < 900 { 0 } else { 1000 },
         threads,
         state: if cpu > 20.0 { 'R' } else { 'S' },

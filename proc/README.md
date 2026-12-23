@@ -42,7 +42,7 @@ A setting each column, a theme each row (rammi, dracula, synthwave).
 | by cpu | the defaults |
 | by memory | `sort = "mem"` |
 | tree | `tree = true` |
-| narrow | 46 x 12 cells |
+| narrow | 49 x 12 cells |
 <!-- /shots:proc -->
 
 ## Keys and clicks

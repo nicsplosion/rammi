@@ -289,7 +289,7 @@ impl Widget for InfoWidget {
         self.facts = Facts {
             kernel: Some("6.12.4-arch1-1".into()),
             shell: Some("fish".into()),
-            user: Some("alex".into()),
+            user: Some("nicsplosion".into()),
             host: Some("workstation".into()),
             distro: Some("Arch Linux".into()),
             packages: Some(1204),
@@ -494,7 +494,7 @@ mod tests {
         sh.w.sample();
         let screen = sh.text();
         assert!(
-            screen.contains("alex") && screen.contains("workstation"),
+            screen.contains("nicsplosion") && screen.contains("workstation"),
             "{screen}"
         );
         assert!(!screen.contains('–'), "nothing left unknown\n{screen}");
