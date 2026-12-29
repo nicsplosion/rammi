@@ -391,6 +391,7 @@ impl Widget for Stok {
 
     const NAMES: Names = Names {
         accent: Some("Accent"),
+        alarm: None,
         gradient: Some("Gains/losses"),
     };
 

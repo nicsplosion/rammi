@@ -350,6 +350,7 @@ impl Widget for Cpu {
 
     const NAMES: Names = Names {
         accent: Some("Value"),
+        alarm: None,
         gradient: Some("Graph"),
     };
 

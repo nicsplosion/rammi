@@ -24,7 +24,7 @@ const NOTE: Duration = Duration::from_secs(4);
 const PLACE_WAIT: Duration = Duration::from_secs(12);
 
 /// A widget's single colors, which its file may set over its theme.
-const COLOR_KEYS: &[&str] = &["border", "text", "accent", "gradient"];
+const COLOR_KEYS: &[&str] = &["border", "text", "accent", "alarm", "gradient"];
 /// A served row that only the running widget can use.
 const IN_WIDGET: &str = "in the panel";
 

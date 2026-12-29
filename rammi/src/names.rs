@@ -12,6 +12,7 @@ pub const PURPOSES: &[(&str, &str)] = &[
     ("timr", "timer"),
     ("proc", "procs"),
     ("kvik", "view"),
+    ("blad", "notes"),
 ];
 
 /// The name users read for `program` (`omr`, or a systm box as `systm-cpu`); a program

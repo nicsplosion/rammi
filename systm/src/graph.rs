@@ -248,6 +248,7 @@ mod tests {
             border: (1, 1, 1),
             text: (2, 2, 2),
             accent: (3, 3, 3),
+            alarm: (4, 4, 4),
             gradient: vec![(0, 0, 0), (255, 255, 255)],
         }
     }

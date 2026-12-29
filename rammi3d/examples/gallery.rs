@@ -695,6 +695,7 @@ impl Widget for Gallery {
 
     const NAMES: Names = Names {
         accent: Some("Accent"),
+        alarm: None,
         gradient: Some("Gradient"),
     };
 

@@ -425,6 +425,7 @@ impl Widget for Viewer {
 
     const NAMES: Names = Names {
         accent: None,
+        alarm: None,
         gradient: None,
     };
 

@@ -52,7 +52,7 @@ A setting each column, a theme each row (rammi, dracula, synthwave).
 | `j` `k` `↑` `↓`, PgUp PgDn, Home End (`g` `G`) | select a process (or click its row) |
 | `c` `m` `p` `n`, `←` `→` | sort by CPU, memory, pid or name (or click a header) |
 | `t` | tree view on or off |
-| `f` `/` | type a filter (or click `/filter` in the top edge) |
+| `f` `/` | type a filter (or click the funnel in the top edge; `/filter` with icons off) |
 | `x` | send TERM to the selected process |
 | `X` | send KILL |
 | `S` | pick a signal: TERM, KILL, INT, HUP, STOP, CONT, USR1, USR2 |
@@ -94,7 +94,8 @@ target/release/proc --panel      # on the desktop, placed by the config
 
 Settings live in `~/.config/proc/config.toml` (written on the first change):
 `sort` (`cpu`, `mem`, `pid` or `name`), `tree`, `interval` (seconds between
-samples, default 2), `per_core` (CPU % of one core instead of the whole machine),
+samples, default 2), `per_core` (CPU % of one core instead of the whole machine), `icons` (a Nerd Font
+funnel for the filter, which kitty and Ghostty draw without the font; `false` for `/filter`),
 `frame` (`on`, `off`, or `auto`: no box in tmux and zellij panes), `[colors]`,
 `[panel]` (position, size, monitor, font size, tint, draga, `corner_radius`,
 `aberration` and `shaders`: see rammi's README) and, rarely needed, `[host]` to

@@ -58,6 +58,7 @@ const ENTRIES: &[Entry] = &[
     widget("stocks", "stok", "stock and crypto prices with graphs"),
     widget("todo", "verk", "a todo.txt list"),
     widget("timer", "timr", "a focus (pomodoro) timer"),
+    widget("notes", "blad", "a few Markdown notes in tabs"),
     widget("procs", "proc", "the process list"),
     widget("view", "kvik", "pictures and video in the panels' look"),
     system("cpu", &["cpu"], "processor load, temperature, frequency"),

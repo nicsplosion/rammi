@@ -1,6 +1,8 @@
 //! `/proc/meminfo`: used memory as `free` counts it (total − available), buff/cache and
 //! swap.
 
+use std::time::Instant;
+
 use crate::sample::Sampler;
 
 pub const PATH: &str = "/proc/meminfo";
@@ -131,8 +133,55 @@ impl Zram {
 
     /// Stored per byte of RAM, e.g. 3.5.
     pub fn ratio(&self) -> Option<f64> {
-        (self.ram > 0).then(|| self.stored as f64 / self.ram as f64)
+        (self.ram > 0).then_some(self.stored as f64 / self.ram as f64)
     }
+}
+
+/// Bytes read back from swap since boot: `pswpin` in `/proc/vmstat`, which counts pages.
+pub fn parse_swapped_in(vmstat: &str) -> Option<u64> {
+    let pages: u64 = vmstat
+        .lines()
+        .find_map(|l| l.strip_prefix("pswpin "))?
+        .trim()
+        .parse()
+        .ok()?;
+    Some(pages * crate::procs::page())
+}
+
+/// The rate of reading back from swap, bytes a second, between two readings.
+#[derive(Debug, Default)]
+pub struct SwapIn {
+    last: Option<(u64, Instant)>,
+}
+
+impl SwapIn {
+    /// `None` on the first reading, and when the counter went back.
+    pub fn step(&mut self, bytes: u64, now: Instant) -> Option<f64> {
+        let last = self.last.replace((bytes, now));
+        let (before, at) = last?;
+        let secs = now.saturating_duration_since(at).as_secs_f64();
+        (secs > 0.0 && bytes >= before).then(|| (bytes - before) as f64 / secs)
+    }
+
+    pub fn read(&mut self, now: Instant) -> Option<f64> {
+        let bytes = parse_swapped_in(&std::fs::read_to_string("/proc/vmstat").ok()?)?;
+        self.step(bytes, now)
+    }
+}
+
+/// `/proc/pressure/memory`'s `some avg10`: the % of the last 10 s in which a task waited
+/// for memory. `None` on a kernel without pressure stall information.
+pub fn parse_pressure(text: &str) -> Option<f64> {
+    text.lines()
+        .find_map(|l| l.strip_prefix("some "))?
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("avg10="))?
+        .parse()
+        .ok()
+}
+
+pub fn read_pressure() -> Option<f64> {
+    parse_pressure(&std::fs::read_to_string("/proc/pressure/memory").ok()?)
 }
 
 #[derive(Debug, Default)]
@@ -193,6 +242,26 @@ HugePages_Total:       0
         assert!((z.ratio().unwrap() - 3.44).abs() < 0.01);
         assert_eq!(Zram::parse_mm_stat("1 2"), None);
         assert_eq!(Zram::default().ratio(), None);
+    }
+
+    #[test]
+    fn swap_in_rate_and_pressure() {
+        let page = crate::procs::page();
+        assert_eq!(
+            parse_swapped_in("pswpout 9\npswpin 250\npgfault 1\n"),
+            Some(250 * page)
+        );
+        assert_eq!(parse_swapped_in("pgfault 1\n"), None);
+        let t0 = Instant::now();
+        let mut s = SwapIn::default();
+        assert_eq!(s.step(1000, t0), None, "the first reading");
+        let later = t0 + std::time::Duration::from_millis(500);
+        assert_eq!(s.step(3000, later), Some(4000.0));
+        assert_eq!(s.step(10, later + std::time::Duration::from_secs(1)), None);
+        let text = "some avg10=12.50 avg60=3.00 avg300=1.00 total=1708\n\
+                    full avg10=4.00 avg60=0.00 avg300=0.00 total=1593\n";
+        assert_eq!(parse_pressure(text), Some(12.5));
+        assert_eq!(parse_pressure(""), None);
     }
 
     #[test]

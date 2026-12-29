@@ -278,6 +278,7 @@ impl Widget for InfoWidget {
 
     const NAMES: Names = Names {
         accent: Some("Values"),
+        alarm: None,
         gradient: None,
     };
 

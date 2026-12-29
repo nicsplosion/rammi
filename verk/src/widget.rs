@@ -365,6 +365,7 @@ impl Widget for Verk {
 
     const NAMES: Names = Names {
         accent: Some("Priority A"),
+        alarm: None,
         gradient: Some("Priorities"),
     };
 

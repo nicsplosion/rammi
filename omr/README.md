@@ -20,7 +20,7 @@ echo, a sound heard from afar. The box echoes whatever is playing elsewhere.
 - **Progress**: along the bottom edge, with the time; click it to seek
 - **Album art**: the cover left of the bars; needs at least 3 rows inside the frame.
   `album_art = "dots"` (the default) is a dot-matrix picture: where the terminal shows
-  pictures (kitty, Ghostty) round dots in their own colors, `cover_dots` across (16–64,
+  pictures (kitty, Ghostty) round dots in their own colors, `cover_dots` across (16–128,
   default 32), else braille dots. `"photo"` is the cover itself (blocks where pictures
   don't work), `"blocks"` a low-res pixel grid, `"off"` none. Covers come from files, the web, or `data:` URLs
   (Jellyfin)

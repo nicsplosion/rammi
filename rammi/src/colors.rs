@@ -2,8 +2,9 @@
 //! screen edits, the themes (`themes()`) and gradient presets (`gradient_presets()`), and
 //! the picker's palette.
 //!
-//! Every widget has a border, a text color, one accent and one gradient; what the accent
-//! and gradient color is up to the widget, which names them with `Names`.
+//! Every widget has a border, a text color, one accent, one alarm color and one gradient;
+//! what the accent, alarm and gradient color is up to the widget, which names them with
+//! `Names`.
 
 use std::sync::{LazyLock, OnceLock, RwLock};
 
@@ -22,6 +23,8 @@ pub struct Colors {
     pub border: String,
     pub text: String,
     pub accent: String,
+    /// What's wrong: a machine down, a reading too high. `ALARM` where a theme has none.
+    pub alarm: String,
     /// Bottom to top: 3, 5 or 7 stops.
     pub gradient: Vec<String>,
 }
@@ -32,12 +35,17 @@ impl Default for Colors {
     }
 }
 
-/// What a widget calls its accent and gradient in the settings list; `None` for one it
-/// doesn't draw with, which leaves its rows out.
+/// The alarm color of a theme that doesn't set one.
+pub const ALARM: &str = "#ff5555";
+
+/// What a widget calls its accent, alarm color and gradient in the settings list; `None`
+/// for one it doesn't draw with, which leaves its rows out.
 #[derive(Clone, Copy, Debug)]
 pub struct Names {
     /// e.g. "Volume".
     pub accent: Option<&'static str>,
+    /// e.g. "Offline".
+    pub alarm: Option<&'static str>,
     /// Prefix of the gradient rows, e.g. "Bar" gives "Bar colors", "Bar top".
     pub gradient: Option<&'static str>,
 }
@@ -48,6 +56,7 @@ pub enum ColorSlot {
     Border,
     Text,
     Accent,
+    Alarm,
     /// Gradient stop, 0 = bottom.
     Gradient(usize),
 }
@@ -59,6 +68,7 @@ impl ColorSlot {
             ColorSlot::Border => "Border".into(),
             ColorSlot::Text => "Text".into(),
             ColorSlot::Accent => n.accent.unwrap_or("Accent").into(),
+            ColorSlot::Alarm => n.alarm.unwrap_or("Alarm").into(),
             ColorSlot::Gradient(i) => match (i, c.gradient.len()) {
                 (_, 1) => format!("{g} color"),
                 (0, _) => format!("{g} bottom"),
@@ -75,6 +85,7 @@ pub struct Resolved {
     pub border: Rgb,
     pub text: Rgb,
     pub accent: Rgb,
+    pub alarm: Rgb,
     /// At least one stop.
     pub gradient: Vec<Rgb>,
 }
@@ -92,6 +103,7 @@ impl Colors {
             ColorSlot::Border => &self.border,
             ColorSlot::Text => &self.text,
             ColorSlot::Accent => &self.accent,
+            ColorSlot::Alarm => &self.alarm,
             ColorSlot::Gradient(i) => self.gradient.get(i)?,
         };
         color::hex(s)
@@ -103,6 +115,7 @@ impl Colors {
             ColorSlot::Border => self.border = hex,
             ColorSlot::Text => self.text = hex,
             ColorSlot::Accent => self.accent = hex,
+            ColorSlot::Alarm => self.alarm = hex,
             ColorSlot::Gradient(i) => {
                 if let Some(s) = self.gradient.get_mut(i) {
                     *s = hex;
@@ -120,6 +133,7 @@ impl Colors {
             border: get(ColorSlot::Border),
             text: get(ColorSlot::Text),
             accent: get(ColorSlot::Accent),
+            alarm: get(ColorSlot::Alarm),
             gradient: if gradient.is_empty() {
                 vec![(0xee, 0xee, 0xee)]
             } else {
@@ -163,6 +177,7 @@ impl Colors {
             (&mut self.border, d.border),
             (&mut self.text, d.text),
             (&mut self.accent, d.accent),
+            (&mut self.alarm, d.alarm),
         ] {
             if color::hex(field).is_none() {
                 *field = fallback;
@@ -178,6 +193,7 @@ impl Colors {
         eq(&self.border, &other.border)
             && eq(&self.text, &other.text)
             && eq(&self.accent, &other.accent)
+            && eq(&self.alarm, &other.alarm)
             && same_list(&self.gradient, &other.gradient)
     }
 }
@@ -239,6 +255,9 @@ pub fn color_rows(n: &Names) -> Vec<ColorRow> {
     ];
     if n.accent.is_some() {
         rows.push(ColorRow::Color(ColorSlot::Accent));
+    }
+    if n.alarm.is_some() {
+        rows.push(ColorRow::Color(ColorSlot::Alarm));
     }
     if n.gradient.is_some() {
         rows.extend([ColorRow::Gradient, ColorRow::GradientStops]);
@@ -433,6 +452,7 @@ pub fn parse_themes(text: &str) -> Result<Vec<Theme>, String> {
             border: get("border"),
             text: get("text"),
             accent: get("accent"),
+            alarm: get("alarm"),
             gradient,
         };
         let fallback = out.first().map(|t| t.colors.clone()).unwrap_or(Colors {
@@ -440,6 +460,7 @@ pub fn parse_themes(text: &str) -> Result<Vec<Theme>, String> {
             border: FALLBACK[0].into(),
             text: FALLBACK[1].into(),
             accent: FALLBACK[2].into(),
+            alarm: ALARM.into(),
             gradient: vec![FALLBACK[0].into()],
         });
         colors.normalize_from(&fallback);
@@ -588,10 +609,11 @@ pub fn palette() -> Vec<Rgb> {
         }
     };
     let presets = gradient_presets().iter().flat_map(|p| p.colors.clone());
-    let schemes = themes()
-        .iter()
-        .map(|t| t.colors.clone())
-        .flat_map(|c| [c.border, c.text, c.accent].into_iter().chain(c.gradient));
+    let schemes = themes().iter().map(|t| t.colors.clone()).flat_map(|c| {
+        [c.border, c.text, c.accent, c.alarm]
+            .into_iter()
+            .chain(c.gradient)
+    });
     for s in FAVORITES
         .iter()
         .map(|s| s.to_string())
@@ -620,8 +642,37 @@ mod tests {
 
     const NAMES: Names = Names {
         accent: Some("Volume"),
+        alarm: None,
         gradient: Some("Bar"),
     };
+
+    #[test]
+    fn a_theme_without_an_alarm_color_gets_the_usual_one() {
+        let t = parse_themes(
+            "[themes.a]\nborder = \"#111111\"\n[themes.b]\nborder = \"#222222\"\nalarm = \"#aa0000\"\n[themes.c]\nalarm = \"red\"\n",
+        )
+        .unwrap();
+        assert_eq!(t[0].colors.alarm, ALARM);
+        assert_eq!(t[1].colors.alarm, "#aa0000");
+        assert_eq!(t[2].colors.alarm, ALARM, "an invalid one too");
+        assert_eq!(t[1].colors.resolve().alarm, (0xaa, 0, 0));
+    }
+
+    #[test]
+    fn the_alarm_row_shows_for_a_widget_that_names_it() {
+        let named = Names {
+            accent: None,
+            alarm: Some("Offline"),
+            gradient: None,
+        };
+        let rows = color_rows(&named);
+        assert_eq!(rows.last(), Some(&ColorRow::Color(ColorSlot::Alarm)));
+        let c = Colors::default();
+        assert_eq!(ColorSlot::Alarm.label(&c, &named), "Offline");
+        let mut c = c;
+        c.set(ColorSlot::Alarm, (1, 2, 3));
+        assert_eq!(c.alarm, "#010203");
+    }
 
     #[test]
     fn schemes_are_valid_and_distinct() {
@@ -774,11 +825,13 @@ mod tests {
     fn a_color_the_widget_doesnt_name_has_no_rows() {
         let plain = Names {
             accent: None,
+            alarm: None,
             gradient: None,
         };
         assert_eq!(color_rows(&plain).len(), 4);
         let accent_only = Names {
             accent: Some("Icons"),
+            alarm: None,
             gradient: None,
         };
         let rows = color_rows(&accent_only);

@@ -8,6 +8,7 @@ use crate::config::{ArtStyle, BarStyle, Config};
 /// omr's accent is the volume slider; its gradient colors the bars.
 pub const NAMES: Names = Names {
     accent: Some("Volume"),
+    alarm: None,
     gradient: Some("Bar"),
 };
 
@@ -42,7 +43,7 @@ pub fn is_lock(players: &str) -> bool {
     !p.is_empty() && !p.contains(',') && !p.contains('%')
 }
 const VOLUME_STEPS: &[u8] = &[1, 2, 5, 10];
-const COVER_DOTS: &[u16] = &[16, 24, 32, 48, 64];
+const COVER_DOTS: &[u16] = &[16, 24, 32, 48, 64, 96, 128];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Setting {

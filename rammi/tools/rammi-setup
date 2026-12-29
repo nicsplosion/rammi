@@ -16,7 +16,7 @@
 # rammi checkout this script is in.
 set -eu
 
-WIDGETS="omr timi vedr fregn stok verk timr proc kvik editor"
+WIDGETS="omr timi vedr fregn stok verk blad timr proc kvik editor"
 BOXES="cpu mem net gpu disk battery info"
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 UNITS=$CONFIG/systemd/user
@@ -48,7 +48,7 @@ canon() {
     case $1 in
         clock) echo timi ;; weather) echo vedr ;; music) echo omr ;; news) echo fregn ;;
         stocks) echo stok ;; todo) echo verk ;; timer) echo timr ;; procs) echo proc ;;
-        view) echo kvik ;; settings) echo editor ;;
+        view) echo kvik ;; notes) echo blad ;; settings) echo editor ;;
         cpu | mem | net | gpu | disk | battery | info) echo "systm-$1" ;;
         *) echo "$1" ;;
     esac
@@ -59,7 +59,7 @@ shown() {
     case $1 in
         timi) echo clock ;; vedr) echo weather ;; omr) echo music ;; fregn) echo news ;;
         stok) echo stocks ;; verk) echo todo ;; timr) echo timer ;; proc) echo procs ;;
-        kvik) echo view ;; editor) echo settings ;;
+        kvik) echo view ;; blad) echo notes ;; editor) echo settings ;;
         systm-*) echo "${1#systm-}" ;;
         *) echo "$1" ;;
     esac

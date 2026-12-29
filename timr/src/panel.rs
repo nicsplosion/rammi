@@ -205,6 +205,7 @@ impl Widget for Panel {
 
     const NAMES: Names = Names {
         accent: None,
+        alarm: None,
         gradient: Some("Time"),
     };
 

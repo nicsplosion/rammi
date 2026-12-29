@@ -18,7 +18,7 @@ in) and becomes it, passing the rest of the line through:
 
 | Command | Runs |
 |---|---|
-| `rammi clock`, `weather`, `music`, `news`, `stocks`, `todo`, `timer`, `procs`, `view` | timi, vedr, omr, fregn, stok, verk, timr, proc, kvik |
+| `rammi clock`, `weather`, `music`, `news`, `stocks`, `todo`, `timer`, `procs`, `view`, `notes` | timi, vedr, omr, fregn, stok, verk, timr, proc, kvik, blad |
 | `rammi cpu`, `mem`, `net`, `gpu`, `disk`, `battery`, `info` (or `rammi system <box>`) | `systm <box>` |
 | `rammi settings`, `rammi editor` | editor |
 | `rammi theme` | editor (`--window` unless given other options) |
@@ -54,7 +54,7 @@ A setting each column, a theme each row (rammi, dracula, synthwave).
 | `cache` | An app's cache folder for `--status` (`dir`, `now`, `write` whole then renamed) and the background `--refresh-cache` run with its lock file |
 | `cli` | (feature `cli`) The flags every panel takes, `Common` for clap's `#[command(flatten)]`, and starting it: `start` picks the panel's place, re-runs the app in `kitten panel` with `--panel`, or checks for a terminal; `run` and `fail` give the exit code. The hidden `--settings-serve` makes `run` serve the panel's settings rows instead (`shell::serve`, "Settings from outside" below) |
 | `color` | `Rgb`, `#rrggbb` parsing (also from pasted text), gradients and resampling, `FILL` (the panel's see-through inside) and `DIM` |
-| `colors` | The `[colors]` config table (`theme`, `border`, `text`, `accent`, `gradient` of 3/5/7 stops), the themes (`themes()`: rammi.toml's `[themes]`, else `themes.toml`) and gradient presets (`gradient_presets()`: rammi.toml's `[gradients]`, else `themes.toml`), the picker's palette, and the Colors group of settings rows (`ColorRow`); the app names its accent and gradient with `Names` |
+| `colors` | The `[colors]` config table (`theme`, `border`, `text`, `accent`, `alarm`, `gradient` of 3/5/7 stops), the themes (`themes()`: rammi.toml's `[themes]`, else `themes.toml`) and gradient presets (`gradient_presets()`: rammi.toml's `[gradients]`, else `themes.toml`), the picker's palette, and the Colors group of settings rows (`ColorRow`); the app names its accent and gradient with `Names` |
 | `config` | The layered config files ("Config files" below): `default_path(app)`, `shared_path()`, `load` (the panel's file over rammi.toml; `table`/`from_table` for apps that look at the raw keys) and `save` (only what differs from rammi.toml or the defaults; only the keys this process changed since it read the file, over the file as it is now, so another program's edits stay; a bad file is an error, never overwritten; saves go through a temporary file); `peek` reads like `table` without moving what `save` compares against |
 | `dots` | btop-style braille drawing (2×4 dots per cell): `Dots` from a function, RGBA (with an alpha cutoff) or a photo (`Dots::picture`: dithered dot-matrix, hues kept), Scale2x smoothing for pixel art, drawn with one color per cell (the most common of its dots, or their average) |
 | `frame` | btop-style frame: rounded box, `┐title┌` / `┘label└` text in the edges (`edge_title`, `edge_label`, `edge_parts`), the buttons in the top edge (`buttons`, `buttons_after` to keep room after `≡`; `left_title` copies a `─┐title┌`: `≡` just right of a title at the left, the grab bar `GRIP` (`⠶⠶⠶⠶`) in the middle or the nearest plain stretch, `✖` by the top right corner, each inside the corner instead where the edge is taken; `Buttons::inside`), the menu button `≡` inside the top left corner, where a window's close button usually is (`menu_area`; shown while the pointer is near it, `menu_hot_area`) and the grab bar a cell right of it when the edge has no room (`move_area`), the close button `✖` as far in from the top right corner (`close_area`; `CLOSE`), ✔ ✖ buttons (also at double size over two rows, `accept_cancel_big`, and any glyph with `big_glyph`), `cut` with an ellipsis; `Styles` (border, text, plain, soft, dim, value); `FrameMode` (on, `corners`, off, or `auto`: off inside tmux and zellij; `drawn` says which for a host) and `unframe`, which blanks the box and the brackets and leaves the edge text, and `corners_only`, which also keeps the corners with short arms (edge text without its brackets, a space clear of an arm) |
@@ -86,9 +86,10 @@ Implement `shell::Widget` (what the code calls a panel) and call
 screen with `Draw::hit` areas and gets them back in `act`; background threads send
 `Widget::Msg`s through the `Tx` given to `start`; `wake`/`tick` redraw on a timer; settings
 are the panel's own `Setting` rows (values, text, actions) — the shell adds Frame and
-the Colors group, and saves after each change. The Colors group has an accent row and
-gradient rows only if `Widget::NAMES` names them (`Names { accent: Some("Volume"),
-gradient: None }` for a panel with no gradient). `Cx` carries the host, the grid and the
+the Colors group, and saves after each change. The Colors group has an accent row, an
+alarm row and gradient rows only if `Widget::NAMES` names them (`Names { accent:
+Some("Volume"), alarm: None, gradient: None }` for a panel with neither an alarm color
+nor a gradient). `Cx` carries the host, the grid and the
 panel's place, and takes escape codes, `save()` and `fit_panel()`.
 
 ## Settings from outside
@@ -188,6 +189,7 @@ theme = "dracula"          # every panel, unless its own file picks another
 border = "#bd93f9"
 text = "#f8f8f2"
 accent = "#ff79c6"         # what each panel calls its accent (omr: the volume slider)
+alarm = "#ff5555"          # optional: what's wrong (a machine down); #ff5555 if left out
 gradient = ["#8be9fd", "#50fa7b", "#f1fa8c", "#ffb86c", "#ff79c6"]   # bottom to top, 3, 5 or 7
 ```
 

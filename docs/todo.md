@@ -26,4 +26,4 @@ More: [verk's README](../verk/README.md)
 
 ---
 
-[← Stocks](stocks.md) · [All panels](../README.md#panels) · [Timer →](timer.md)
+[← Stocks](stocks.md) · [All panels](../README.md#panels) · [Notes →](notes.md)

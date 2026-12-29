@@ -25,4 +25,4 @@ More: [timr's README](../timr/README.md)
 
 ---
 
-[← To-do](todo.md) · [All panels](../README.md#panels) · [Pictures →](view.md)
+[← Notes](notes.md) · [All panels](../README.md#panels) · [Pictures →](view.md)

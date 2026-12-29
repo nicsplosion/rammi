@@ -37,6 +37,8 @@ pub struct Config {
     /// CPU % of one core (up to 100 × cores, like top) rather than of the whole machine
     /// (btop's default).
     pub per_core: bool,
+    /// A Nerd Font funnel for the filter in the top edge rather than `/filter`.
+    pub icons: bool,
     #[serde(skip_serializing_if = "FrameMode::is_default")]
     pub frame: FrameMode,
     /// The frame's HUD details (the rows under Frame).
@@ -58,6 +60,7 @@ impl Default for Config {
             tree: false,
             interval: 2.0,
             per_core: false,
+            icons: true,
             frame: FrameMode::default(),
             frame_style: FrameStyle::default(),
             colors: Colors::default(),

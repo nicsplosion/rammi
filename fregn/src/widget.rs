@@ -303,6 +303,7 @@ impl Widget for Fregn {
 
     const NAMES: Names = Names {
         accent: Some("Source"),
+        alarm: None,
         gradient: Some("Bar"),
     };
 

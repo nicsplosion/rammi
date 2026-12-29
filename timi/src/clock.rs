@@ -271,6 +271,7 @@ impl Widget for Clock {
 
     const NAMES: Names = Names {
         accent: None,
+        alarm: None,
         gradient: Some("Time"),
     };
 

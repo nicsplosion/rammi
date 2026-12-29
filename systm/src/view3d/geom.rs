@@ -256,6 +256,7 @@ mod tests {
             border: (0, 0, 0),
             text: (0, 0, 0),
             accent: (0, 0, 0),
+            alarm: (0, 0, 0),
             gradient: vec![(0, 0, 200), (200, 0, 0)],
         };
         let b = banded(&c);

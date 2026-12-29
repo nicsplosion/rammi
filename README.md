@@ -34,6 +34,7 @@ Each has a short page with screenshots and its main settings.
 | [News](docs/news.md) | Headlines from RSS feeds. | `rammi news` |
 | [Stocks](docs/stocks.md) | Prices with the day's graph. | `rammi stocks` |
 | [To-do](docs/todo.md) | A [todo.txt](https://github.com/todotxt/todo.txt) list. | `rammi todo` |
+| [Notes](docs/notes.md) | A few Markdown notes in tabs. | `rammi notes` |
 | [Timer](docs/timer.md) | A focus timer, in rounds. | `rammi timer` |
 | [Pictures](docs/view.md) | Any picture as a grid of lights. | `rammi view` |
 

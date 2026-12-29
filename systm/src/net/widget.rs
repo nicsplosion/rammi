@@ -437,6 +437,7 @@ impl Widget for NetWidget {
 
     const NAMES: Names = Names {
         accent: Some("Value"),
+        alarm: None,
         gradient: Some("Graph"),
     };
 

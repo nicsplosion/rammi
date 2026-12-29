@@ -350,7 +350,8 @@ impl Buttons {
 }
 
 /// The buttons in the top edge of the frame drawn on `area`: `≡` just right of a title at
-/// the left (`─┐title┌─≡`), else two cells in from the corner; the grab bar in the middle,
+/// the left (`─┐title┌─≡`) and of any parts that follow it directly (`─┐proc┌─┐/filter┌─≡`),
+/// else two cells in from the corner; the grab bar in the middle,
 /// or the nearest plain stretch to it; `✖` a cell in from the top right corner. Each takes
 /// the edge only where it is plain line (and a cell either side of it is too); otherwise it
 /// sits inside the corner as `Buttons::inside`.
@@ -373,7 +374,16 @@ pub fn buttons_after(buf: &Buffer, area: Rect, border: Style, room: u16) -> Butt
     };
     let line = |from: u16, to: u16| (from..=to).all(|x| is(x, "─"));
     let title = (area.x + 1..area.x + 5).find(|&x| is(x, "┐"));
-    let after = title.and_then(|open| (open + 1..area.right() - 1).find(|&x| is(x, "┌")));
+    let close_of = |open: u16| (open + 1..area.right() - 1).find(|&x| is(x, "┌"));
+    let mut after = title.and_then(close_of);
+    // A second part straight after the title (`─┐title┌─┐field┌`) is passed too.
+    while let Some(close) = after
+        && is(close + 1, "─")
+        && is(close + 2, "┐")
+        && let Some(next) = close_of(close + 2)
+    {
+        after = Some(next);
+    }
     let start = after.map_or(area.x + 2, |close| close + 2);
     if start + room + 1 < area.right() - 1 && line(start - 1, start + room + 1) {
         at.menu = Rect::new(start, y, 1, 1);
@@ -542,6 +552,12 @@ mod tests {
         assert_eq!((at.menu.x, at.menu.y), (8, 0), "after the title");
         assert_eq!(at.mv, Rect::new(17, 0, GRIP_W, 1), "mid-edge");
         assert_eq!((at.close.x, at.close.y), (38, 0));
+        // A field straight after the title: `≡` goes after both.
+        let mut two = buf.clone();
+        two.set_string(7, 0, "─┐", s.border);
+        two.set_string(9, 0, "/f", s.text);
+        two.set_string(11, 0, "┌", s.border);
+        assert_eq!(buttons(&two, area, s.border).menu, Rect::new(13, 0, 1, 1));
         buf.set_string(16, 0, "text", s.text);
         let at = buttons(&buf, area, s.border);
         assert!(

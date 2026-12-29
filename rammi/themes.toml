@@ -2,7 +2,8 @@
 # init` copies both into ~/.config/rammi/rammi.toml, where they can be edited, removed, or
 # added to; a widget picks a theme with `[colors] theme`. The first is the default. Each
 # is `#rrggbb`: border, text, accent (what the widget calls it), and gradient, bottom to
-# top, 3, 5 or 7 colors. To share a theme, share its block.
+# top, 3, 5 or 7 colors. `alarm` (what's wrong: a machine down, a reading too high) is
+# optional and #ff5555 where a theme leaves it out. To share a theme, share its block.
 
 [themes.rammi]
 border = "#ff40b6"

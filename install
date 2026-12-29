@@ -15,7 +15,7 @@
 # would do.
 set -eu
 
-PROGRAMS="timi vedr omr fregn stok verk kvik proc timr systm editor draga"
+PROGRAMS="timi vedr omr fregn stok verk blad kvik proc timr systm editor draga"
 PREFIX=$HOME/.local
 FROM=
 DRY=

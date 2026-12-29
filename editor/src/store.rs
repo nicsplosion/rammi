@@ -72,6 +72,7 @@ mod tests {
             border: "#112233".into(),
             text: "#eeeeee".into(),
             accent: "#ff8800".into(),
+            alarm: "#ff5555".into(),
             gradient: vec!["#000011".into(), "#000022".into(), "#000033".into()],
         }
     }

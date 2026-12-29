@@ -1,0 +1,35 @@
+# An example config for blad: copy it to ~/.config/blad/config.toml, or try it from this
+# folder's parent with `blad --config examples/config.toml`. Every key is optional; the
+# values here are the defaults unless a comment says otherwise.
+
+# Where the notes are: every .md file in this folder is a tab. `~/` is your home folder.
+# Default: "~/.local/share/blad". This one is the sample notes beside this file.
+folder = "examples/notes"
+
+# How Markdown is drawn: "live" hides the marks except on the line being edited,
+# "marks" styles the text and keeps every mark, "plain" shows the file as it is.
+markdown = "live"
+
+# The open note's word count in the bottom edge.
+words = true
+
+# A `?` by the top right corner that shows a sheet of Markdown hints while the pointer
+# is on it. Default: false.
+hints = true
+
+# The box round the panel: "on", "off", or "auto" (no box in tmux and zellij panes).
+frame = "on"
+
+# Theme colors come from ~/.config/rammi/rammi.toml; set any here to differ from it.
+# The accent draws headings, bullets and links.
+# [colors]
+# theme = "dracula"
+# accent = "#ff79c6"
+
+# The desktop panel (`--panel`): where it sits and how big it is, in px. draga moves and
+# resizes it from the settings, in whole text cells.
+# [panel]
+# x = 40
+# y = 40
+# width = 400
+# height = 330

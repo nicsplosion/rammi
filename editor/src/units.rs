@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 /// The widgets rammi-setup knows (its WIDGETS), then a unit per systm box (its BOXES).
 const WIDGETS: &[&str] = &[
-    "omr", "timi", "vedr", "fregn", "stok", "verk", "timr", "proc", "kvik", "editor",
+    "omr", "timi", "vedr", "fregn", "stok", "verk", "blad", "timr", "proc", "kvik", "editor",
 ];
 const BOXES: &[&str] = &["cpu", "mem", "net", "gpu", "disk", "battery", "info"];
 

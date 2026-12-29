@@ -461,6 +461,7 @@ impl Widget for Editor {
 
     const NAMES: Names = Names {
         accent: Some("Accent"),
+        alarm: Some("Alarm"),
         gradient: Some("Gradient"),
     };
     const EDITOR: bool = true;

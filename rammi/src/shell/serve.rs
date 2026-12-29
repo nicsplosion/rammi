@@ -567,6 +567,7 @@ mod tests {
         type Setting = Set;
         const NAMES: Names = Names {
             accent: Some("Accent"),
+            alarm: None,
             gradient: Some("Gradient"),
         };
 

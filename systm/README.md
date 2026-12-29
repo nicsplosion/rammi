@@ -155,6 +155,10 @@ detail = "simple"      # more, full
 [mem]
 view = "strata"        # graph, mirror
 lower = "swap"         # cache: the mirror's lower half
+[mem.warn]             # from where a reading is marked; 0 never
+swap = 50              # % of the swap in use
+swap_in = 200          # KB a second read back from swap
+pressure = 10          # % of the last 10 s a task waited for memory
 ```
 
 <!-- shots:systm-mem -->
@@ -180,6 +184,12 @@ A setting each column, a theme each row (rammi, dracula, synthwave).
 - `57% 18.1/32 GB` in the top edge (GiB, as free and btop count them)
 - **Top process**: while used is 80% or more, the command holding the most memory (summed
   over its processes) in the bottom edge
+- **Running short**: `swap 18.0 GB in 1.2 MB/s` at the left of the bottom edge, in the
+  accent color, while half the swap or more is in use (the swap amounts take the color too)
+  or pages are being read back from swap, which is when a machine that swaps to zram starts
+  to lag. Swap in use below that is not marked. Under memory pressure (`some avg10` of
+  `/proc/pressure/memory`) the % in the top edge takes the theme's alarm color, named
+  Pressure in the colors. The levels are in `[mem.warn]`
 
 #### mem detail
 

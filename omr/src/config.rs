@@ -52,6 +52,7 @@ fn colors_table<'de, D: Deserializer<'de>>(d: D) -> Result<Colors, D::Error> {
         text: String,
         #[serde(alias = "volume")]
         accent: String,
+        alarm: String,
         #[serde(alias = "bars")]
         gradient: Vec<String>,
     }
@@ -63,6 +64,7 @@ fn colors_table<'de, D: Deserializer<'de>>(d: D) -> Result<Colors, D::Error> {
                 border: c.border,
                 text: c.text,
                 accent: c.accent,
+                alarm: c.alarm,
                 gradient: c.gradient,
             }
         }
@@ -73,6 +75,7 @@ fn colors_table<'de, D: Deserializer<'de>>(d: D) -> Result<Colors, D::Error> {
         border: t.border,
         text: t.text,
         accent: t.accent,
+        alarm: t.alarm,
         gradient: t.gradient,
     })
 }

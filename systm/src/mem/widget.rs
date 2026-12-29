@@ -14,6 +14,11 @@
 //! for it; at simple detail the graph is alone. The graph view is used alone; the mirror view grows used up
 //! from a centre line and swap (while in use) or buff/cache down.
 //!
+//! Running short shows at every detail level: `─┘swap 18.0 GB in 1.2 MB/s└` at the left of
+//! the bottom edge in the accent color while much of the swap is in use or pages are being
+//! read back from it (the swap amounts beside the graph take the color too), and the top
+//! edge's % in the alarm color under memory pressure.
+//!
 //! Full detail (`detail::Detail`) turns the amounts into btop's rows, each with a sparkline
 //! of its history, plus zram's compression, and lists the top commands by memory under the
 //! graph.
@@ -27,7 +32,7 @@ use rammi::shell::{Cx, Draw, Tx, Widget};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 
-use super::meminfo::{Mem, MemSampler, Zram};
+use super::meminfo::{self, Mem, MemSampler, SwapIn, Zram};
 use super::{Lower, MemConfig, TOPS, View};
 use crate::common;
 use crate::config::{INTERVALS_MS, SizePreset, interval_label};
@@ -43,6 +48,9 @@ use crate::units;
 const HISTORY: usize = 1024;
 /// Processes are scanned at most this often, and only while memory is short.
 const TOP_EVERY: Duration = Duration::from_secs(2);
+/// The swap-in rate stays up this long after the last reading over its level: reading
+/// back comes in bursts.
+const SWAP_IN_HOLD: Duration = Duration::from_secs(3);
 const FIXED: [Scale; 2] = [Scale::Fixed(1.0); 2];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -88,6 +96,12 @@ pub struct MemWidget {
     /// Full detail's list: the top commands by memory.
     pub list: Vec<(String, u64)>,
     pub zram: Option<Zram>,
+    swap_in: SwapIn,
+    /// Bytes a second read back from swap, while at or over the level (and a moment after).
+    pub swapping: Option<f64>,
+    swapping_until: Option<Instant>,
+    /// `some avg10`, %.
+    pub pressure: Option<f64>,
 }
 
 impl MemWidget {
@@ -106,6 +120,10 @@ impl MemWidget {
             top_at: None,
             list: Vec::new(),
             zram: None,
+            swap_in: SwapIn::default(),
+            swapping: None,
+            swapping_until: None,
+            pressure: None,
         };
         if let Some(m) = w.sampler.sample() {
             w.push(m);
@@ -132,7 +150,44 @@ impl MemWidget {
         if let Some(m) = self.sampler.sample() {
             self.push(m);
         }
+        self.pressure = meminfo::read_pressure();
+        if let Some(rate) = self.swap_in.read(now) {
+            self.swapped_in(rate, now);
+        }
         self.extras(now);
+    }
+
+    /// A reading of the swap-in rate, bytes a second.
+    pub fn swapped_in(&mut self, rate: f64, now: Instant) {
+        let level = self.config.part.mem.warn.swap_in as f64 * 1e3;
+        if level > 0.0 && rate >= level {
+            self.swapping = Some(rate);
+            self.swapping_until = Some(now + SWAP_IN_HOLD);
+        } else if self.swapping_until.is_none_or(|t| now >= t) {
+            self.swapping = None;
+            self.swapping_until = None;
+        }
+    }
+
+    /// Much of the swap is in use.
+    fn swap_high(&self, m: Mem) -> bool {
+        let level = self.config.part.mem.warn.swap;
+        level > 0 && m.swap_used() > 0 && m.swap_frac() * 100.0 >= level as f64
+    }
+
+    /// Tasks are waiting for memory.
+    fn pressed(&self) -> bool {
+        let level = self.config.part.mem.warn.pressure;
+        level > 0 && self.pressure.is_some_and(|p| p >= level as f64)
+    }
+
+    /// The bottom edge's `swap 18.0 GB in 1.2 MB/s`, while either holds.
+    fn swap_note(&self, m: Mem) -> Option<String> {
+        let amount = format!("swap {}", units::bytes(m.swap_used()));
+        match self.swapping {
+            Some(rate) => Some(format!("{amount} in {}", units::rate(rate))),
+            None => self.swap_high(m).then_some(amount),
+        }
     }
 
     /// zram, the full list and the top process, by the detail level.
@@ -185,7 +240,10 @@ impl MemWidget {
             line("free", fg(2), spark(&self.free), m.free),
         ];
         if m.swap_total > 0 {
-            out.push(line("swap", s.soft, spark(&self.swap), m.swap_used()));
+            out.push(Line {
+                value_style: self.swap_style(m, d).unwrap_or(s.plain),
+                ..line("swap", s.soft, spark(&self.swap), m.swap_used())
+            });
         }
         if let Some(z) = self.zram
             && let Some(ratio) = z.ratio()
@@ -199,6 +257,12 @@ impl MemWidget {
             });
         }
         out
+    }
+
+    /// The swap amount's style while much of the swap is in use.
+    fn swap_style(&self, m: Mem, d: &Draw<'_, ()>) -> Option<ratatui::style::Style> {
+        self.swap_high(m)
+            .then(|| ratatui::style::Style::new().fg(rammi::color::color(d.colors.accent)))
     }
 
     /// The lower half's series and its label, or `None` when used gets the whole box.
@@ -229,6 +293,7 @@ impl Widget for MemWidget {
 
     const NAMES: Names = Names {
         accent: Some("Value"),
+        alarm: Some("Pressure"),
         gradient: Some("Graph"),
     };
 
@@ -275,6 +340,8 @@ impl Widget for MemWidget {
             stored: (2.4 * GIB) as u64,
             ram: (0.7 * GIB) as u64,
         });
+        self.swapping = None;
+        self.pressure = None;
     }
 
     fn draw(&mut self, buf: &mut Buffer, area: Rect, d: &mut Draw<'_, ()>) {
@@ -284,7 +351,11 @@ impl Widget for MemWidget {
                 vec![
                     (
                         format!("{:.0}%", m.used_frac() * 100.0),
-                        common::value(d.colors),
+                        if self.pressed() {
+                            common::value(d.colors).fg(rammi::color::color(d.colors.alarm))
+                        } else {
+                            common::value(d.colors)
+                        },
                     ),
                     (units::gb_of(m.used(), m.total), s.plain),
                 ],
@@ -325,7 +396,7 @@ impl Widget for MemWidget {
             (Some(m), Detail::More) => {
                 let (graph, column) = split_amounts(inside, &amounts(m));
                 if let Some((rect, rows)) = column {
-                    draw_amounts(buf, rect, &rows, m, d);
+                    draw_amounts(buf, rect, &rows, self.swap_style(m, d), d);
                 }
                 graph
             }
@@ -351,7 +422,10 @@ impl Widget for MemWidget {
                     FIXED,
                     Some(&label),
                     d.colors,
-                    s.soft,
+                    self.mem
+                        .and_then(|m| self.swap_style(m, d))
+                        .filter(|_| self.config.part.mem.lower == Lower::Swap)
+                        .unwrap_or(s.soft),
                 );
             }
             None if self.config.part.mem.view == View::Strata => {}
@@ -366,11 +440,18 @@ impl Widget for MemWidget {
         }
         d.grid(buf, inside);
 
+        let mut until = area.right();
         if self.short()
             && let Some((name, bytes)) = &self.top
         {
             let text = format!("{name} {}", units::bytes(*bytes));
-            edge::bottom(buf, area, &text, s.plain, s);
+            until = edge::bottom(buf, area, &text, s.plain, s);
+        }
+        if let Some(m) = self.mem
+            && let Some(note) = self.swap_note(m)
+        {
+            let style = ratatui::style::Style::new().fg(rammi::color::color(d.colors.accent));
+            edge::bottom_left(buf, area, &note, style, s, until);
         }
     }
 
@@ -536,8 +617,14 @@ fn strata(layers: &[Vec<f64>; 3], cols: u16, rows: u16, colors: &rammi::colors::
 }
 
 /// `  used  18.8 GB`: labels in their stratum's color (soft without one), values plain,
-/// used in the value color.
-fn draw_amounts(buf: &mut Buffer, area: Rect, rows: &[(&str, u64)], m: Mem, d: &Draw<'_, ()>) {
+/// used in the value color, swap in `swap` when given.
+fn draw_amounts(
+    buf: &mut Buffer,
+    area: Rect,
+    rows: &[(&str, u64)],
+    swap: Option<ratatui::style::Style>,
+    d: &Draw<'_, ()>,
+) {
     let s = d.styles;
     let palette = stratum_colors(d.colors);
     for (i, (label, bytes)) in rows.iter().enumerate() {
@@ -555,10 +642,10 @@ fn draw_amounts(buf: &mut Buffer, area: Rect, rows: &[(&str, u64)], m: Mem, d: &
             label_style,
         );
         let value = format!("{:>7}", units::bytes(*bytes));
-        let style = if *label == "used" && m.total > 0 {
-            common::value(d.colors)
-        } else {
-            s.plain
+        let style = match *label {
+            "used" => common::value(d.colors),
+            "swap" => swap.unwrap_or(s.plain),
+            _ => s.plain,
         };
         buf.set_string(x + LABEL_W + 1, y, value, style);
     }
@@ -613,6 +700,8 @@ mod tests {
             let screen = sh.text();
             assert!(screen.contains("57% 18.1/32 GB"), "{screen}");
             assert!(screen.contains('⣿'), "{view:?}:\n{screen}");
+            let last = screen.lines().last().unwrap();
+            assert!(!last.contains("swap"), "no marks\n{screen}");
         }
         sh.w.config.detail = Detail::Full;
         let screen = sh.text();
@@ -722,6 +811,85 @@ mod tests {
         assert_eq!(sh.w.config.part.mem.top, 70);
         sh.w.config.part.mem.top = 0;
         assert!(!sh.text().contains("firefox"), "never");
+    }
+
+    #[test]
+    fn swap_marks_in_the_bottom_edge() {
+        let mut sh = shell();
+        sh.w.push(mem(16, 3));
+        let last = |sh: &mut Shell<MemWidget>| sh.text().lines().last().unwrap().to_string();
+        assert!(!last(&mut sh).contains("swap"), "under half the swap");
+        sh.w.push(mem(16, 4));
+        assert!(
+            last(&mut sh).starts_with("╰─┘swap 4.0 GB└─"),
+            "{}",
+            last(&mut sh)
+        );
+        // Reading back shows at any share, and stays a moment after a burst.
+        sh.w.push(mem(16, 1));
+        let t0 = Instant::now();
+        sh.w.swapped_in(150e3, t0);
+        assert!(!last(&mut sh).contains("swap"), "under 200 KB/s");
+        sh.w.swapped_in(1.2e6, t0);
+        assert!(
+            last(&mut sh).starts_with("╰─┘swap 1.0 GB in 1.2 MB/s└─"),
+            "{}",
+            last(&mut sh)
+        );
+        sh.w.swapped_in(0.0, t0 + Duration::from_secs(1));
+        assert!(last(&mut sh).contains("in 1.2 MB/s"), "held");
+        sh.w.swapped_in(0.0, t0 + SWAP_IN_HOLD);
+        assert!(!last(&mut sh).contains("swap"));
+        // Beside the top process.
+        sh.w.push(mem(28, 6));
+        sh.w.top = Some(("firefox".into(), 3 * GIB));
+        let line = last(&mut sh);
+        assert!(
+            line.starts_with("╰─┘swap 6.0 GB└─") && line.contains("┘firefox 3.0 GB└"),
+            "{line}"
+        );
+        sh.w.config.part.mem.warn.swap = 0;
+        sh.w.config.part.mem.warn.swap_in = 0;
+        sh.w.swapped_in(9e6, t0);
+        assert!(!last(&mut sh).contains("swap"), "never");
+    }
+
+    #[test]
+    fn warning_colors() {
+        use ratatui::style::Color;
+        let mut sh = shell();
+        sh.w.config.detail = Detail::More;
+        sh.w.push(mem(16, 2));
+        let colors = sh.w.config.colors.resolve();
+        let (accent, alarm) = (
+            rammi::color::color(colors.accent),
+            rammi::color::color(colors.alarm),
+        );
+        // The fg of the first cell of `text` on the screen.
+        let fg = |sh: &mut Shell<MemWidget>, text: &str| -> Color {
+            let screen = sh.text();
+            let (y, line) = screen
+                .lines()
+                .enumerate()
+                .find(|(_, l)| l.contains(text))
+                .unwrap_or_else(|| panic!("{text}\n{screen}"));
+            let x = line[..line.find(text).unwrap()].chars().count();
+            let (cols, rows) = (sh.cx.grid.cols, sh.cx.grid.rows);
+            let mut t =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(cols, rows)).unwrap();
+            t.draw(|f| sh.draw(f)).unwrap();
+            t.backend().buffer()[(x as u16, y as u16)].fg
+        };
+        assert_eq!(fg(&mut sh, "50%"), accent);
+        assert_ne!(fg(&mut sh, "2.0 GB"), accent);
+        sh.w.pressure = Some(9.0);
+        assert_eq!(fg(&mut sh, "50%"), accent);
+        sh.w.pressure = Some(12.0);
+        assert_eq!(fg(&mut sh, "50%"), alarm);
+        sh.w.push(mem(16, 5));
+        assert_eq!(fg(&mut sh, "5.0 GB"), accent, "the amounts' swap");
+        sh.w.config.part.mem.warn.pressure = 0;
+        assert_eq!(fg(&mut sh, "50%"), accent, "never");
     }
 
     #[test]

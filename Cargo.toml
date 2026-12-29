@@ -2,7 +2,7 @@
 resolver = "3"
 members = [
     "rammi", "rammi3d", "draga", "editor",
-    "fregn", "kvik", "omr", "proc", "stok", "systm", "timi", "timr", "vedr", "verk",
+    "blad", "fregn", "kvik", "omr", "proc", "stok", "systm", "timi", "timr", "vedr", "verk",
 ]
 
 # Debug builds keep line numbers only: smaller, and they link faster.

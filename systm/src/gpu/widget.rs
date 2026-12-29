@@ -329,6 +329,7 @@ impl Widget for GpuWidget {
 
     const NAMES: Names = Names {
         accent: Some("Value"),
+        alarm: None,
         gradient: Some("Graph"),
     };
 

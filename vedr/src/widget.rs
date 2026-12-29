@@ -199,6 +199,7 @@ impl Widget for Vedr {
 
     const NAMES: Names = Names {
         accent: Some("Weather"),
+        alarm: None,
         gradient: Some("Chart"),
     };
 

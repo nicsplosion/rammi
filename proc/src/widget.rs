@@ -1,9 +1,10 @@
 //! The process list: a header row and a process per row, sorted by CPU (or memory, pid,
-//! name), or as a tree; columns drop as the box narrows. The filter sits in the top edge,
+//! name), or as a tree; columns drop as the box narrows. The filter sits in the top edge
+//! (a funnel icon until something is typed, `/filter` with icons off),
 //! the count in the bottom edge. The list is sampled again every `interval`. Signals to the
 //! selected process are asked for and answered in the bottom edge too.
 //!
-//!   ╭─┐/filter┌────────────────────────────────────────────────────────────────────╮
+//!   ╭─┐proc┌─┐/filter┌─────────────────────────────────────────────────────────────╮
 //!   │   Pid Name            Command                 Thr User       Mem  Cpu%       │
 //!   │› 4310 rustc           rustc --crate-name syn…   9 alice     1.0G  48.2 ⣿⣿⣿⣿⣀ │
 //!   │  4200 cargo           cargo build --release     4 alice      80M  12.0 ⡇⣀⣀⣀⣀ │
@@ -33,6 +34,9 @@ use crate::view::{self, Col, Line, SortBy};
 const FIRST: Duration = Duration::from_millis(500);
 /// The filter field's least width while typing.
 const FIELD_W: u16 = 8;
+/// The filter's mark with icons on: Nerd Font's funnel, which kitty and Ghostty draw
+/// without the font.
+const FUNNEL: &str = "\u{f0b0}";
 /// How long a signal's result stays in the bottom edge.
 const NOTE: Duration = Duration::from_secs(3);
 
@@ -42,6 +46,7 @@ pub enum Setting {
     Tree,
     Interval,
     PerCore,
+    Icons,
 }
 
 /// Clicks on the main screen.
@@ -380,16 +385,23 @@ impl ProcList {
         d: &mut Draw<'_, Action>,
     ) {
         let text = self.filter.text();
+        // What starts the field while it holds text, and what it shows empty.
+        let (mark, idle) = if self.config.icons {
+            (FUNNEL, FUNNEL)
+        } else {
+            ("/", "/filter")
+        };
         let want = if self.typing {
             (self.filter.width() as u16 + 2).max(FIELD_W)
         } else if text.is_empty() {
-            "/filter".width() as u16
+            idle.width() as u16
         } else {
             text.width() as u16 + 1
         };
         // `─┐`, the field, `┌`.
         let room = end.saturating_sub(x + 3);
-        if room < 4 {
+        // The funnel alone fits where `/filter` would not.
+        if room < 4.min(want) {
             return;
         }
         let w = want.min(room);
@@ -397,7 +409,7 @@ impl ProcList {
         let field = Rect::new(x + 2, y, w, 1);
         buf.set_string(field.x, y, " ".repeat(w as usize), s.plain);
         if self.typing || !text.is_empty() {
-            buf.set_string(field.x, field.y, "/", s.value);
+            buf.set_string(field.x, field.y, mark, s.value);
             let rest = Rect {
                 x: field.x + 1,
                 width: w - 1,
@@ -409,7 +421,7 @@ impl ProcList {
                 buf.set_string(rest.x, rest.y, cut(&text, rest.width as usize), s.text);
             }
         } else {
-            buf.set_stringn(field.x, field.y, "/filter", w as usize, s.soft);
+            buf.set_stringn(field.x, field.y, idle, w as usize, s.soft);
         }
         buf.set_string(field.right(), field.y, "┌", s.border);
         d.hit(field, Action::Filter);
@@ -423,6 +435,7 @@ impl Widget for ProcList {
 
     const NAMES: Names = Names {
         accent: Some("Selection"),
+        alarm: None,
         gradient: Some("CPU"),
     };
 
@@ -438,9 +451,12 @@ impl Widget for ProcList {
         let s = d.styles;
         ratatui::widgets::Widget::render(s.frame(), area, buf);
         if area.width >= 11 {
+            // `─┐proc┌`, then the filter straight after it, so the shell's menu button
+            // follows both (`rammi::frame::buttons`).
+            rammi::frame::edge_title(buf, area.x, area.y, crate::config::APP, 7, s);
             self.draw_filter(
                 buf,
-                (area.x + 1, area.y),
+                (area.x + 4 + crate::config::APP.len() as u16, area.y),
                 area.right().saturating_sub(5),
                 s,
                 d,
@@ -646,6 +662,7 @@ impl Widget for ProcList {
             Setting::Tree,
             Setting::Interval,
             Setting::PerCore,
+            Setting::Icons,
         ]
     }
 
@@ -660,6 +677,7 @@ impl Widget for ProcList {
                 "CPU %",
                 Kind::Value(if c.per_core { "of a core" } else { "of all" }.into()),
             ),
+            Setting::Icons => ("Icons", on(c.icons)),
         };
         Row {
             label: label.into(),
@@ -680,6 +698,7 @@ impl Widget for ProcList {
             }
             // The next sample's CPU % is in the new unit.
             Setting::PerCore => c.per_core = !c.per_core,
+            Setting::Icons => c.icons = !c.icons,
         }
     }
 }
@@ -810,7 +829,10 @@ mod tests {
     fn a_wide_box_shows_every_column_sorted_by_cpu() {
         let screen = shell(80, 12).text();
         let l: Vec<&str> = screen.lines().collect();
-        assert!(l[0].starts_with("╭─┐/filter┌"), "{screen}");
+        assert!(l[0].starts_with("╭─┐proc┌─┐\u{f0b0}┌─"), "{screen}");
+        let mut sh = shell(80, 12);
+        sh.w.change(Setting::Icons, 1, &mut sh.cx);
+        assert!(sh.text().starts_with("╭─┐proc┌─┐/filter┌"), "icons off");
         assert!(l[0].ends_with("───╮"), "{screen}");
         for h in ["Pid", "Name", "Command", "Thr", "User", "Mem", "Cpu%"] {
             assert!(l[1].contains(h), "{h}: {screen}");
@@ -881,7 +903,7 @@ mod tests {
         key(&mut sh, KeyCode::Backspace);
         typed(&mut sh, "fi");
         let screen = sh.text();
-        assert!(screen.contains("┐/fi"), "{screen}");
+        assert!(screen.contains("┐\u{f0b0}fi"), "{screen}");
         assert!(
             screen.contains("firefox") && screen.contains("fish"),
             "{screen}"
@@ -894,7 +916,7 @@ mod tests {
         assert_eq!(sh.w.selected, Some(440), "arrows still move while typing");
         key(&mut sh, KeyCode::Enter);
         assert!(!sh.w.typing && sh.w.filter.text() == "fi", "Enter keeps it");
-        assert!(sh.text().contains("─┐/fi┌─"));
+        assert!(sh.text().contains("─┐\u{f0b0}fi┌─"));
         key(&mut sh, KeyCode::Esc);
         key(&mut sh, KeyCode::Esc);
         assert!(sh.w.filter.text().is_empty(), "Esc lets go, then clears");
@@ -935,6 +957,18 @@ mod tests {
         sh.w.refresh();
         assert!(sh.w.selected.is_some());
         assert_ne!(sh.w.selected, Some(410));
+    }
+
+    #[test]
+    fn the_menu_button_follows_the_filter_in_the_top_edge() {
+        let mut sh = shell(80, 12);
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+        t.draw(|f| sh.draw(f)).unwrap();
+        let buf = t.backend().buffer();
+        let border = Styles::new(&sh.w.config.colors.resolve()).border;
+        // `╭─┐proc┌─┐` the funnel `┌─≡`.
+        let at = rammi::frame::buttons(buf, buf.area, border);
+        assert_eq!((at.menu.x, at.menu.y), (13, 0));
     }
 
     #[test]
