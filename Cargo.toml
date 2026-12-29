@@ -5,6 +5,10 @@ members = [
     "blad", "fregn", "kvik", "omr", "proc", "stok", "systm", "timi", "timr", "vedr", "verk",
 ]
 
+# The version of every crate here.
+[workspace.package]
+version = "0.2.0"
+
 # Debug builds keep line numbers only: smaller, and they link faster.
 [profile.dev]
 debug = "line-tables-only"

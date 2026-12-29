@@ -58,6 +58,10 @@ rammi clock           # in this terminal
 rammi clock --panel   # on the desktop
 ```
 
+That is the latest. Each release is tagged, so `git clone --branch v0.2.0 …` gets that
+version and stays there; the [releases](https://github.com/nicsplosion/rammi/releases) say
+what changed.
+
 `rammi setup enable clock music` opens panels now and at login, each in a free spot; drag them
 from there. `rammi help` lists everything.
 

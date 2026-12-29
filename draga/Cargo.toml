@@ -1,6 +1,6 @@
 [package]
 name = "draga"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.89"
 description = "Drag or resize a desktop widget panel to a new spot (Wayland overlay), for the rammi widgets"

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 (2026-12-29)
+
 - **Notes** (`rammi notes`, blad): a new panel, a few Markdown notes in tabs, edited in
   the panel and kept as plain `.md` files.
 - **Memory**: marks for swap and memory pressure.

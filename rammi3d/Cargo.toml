@@ -1,6 +1,6 @@
 [package]
 name = "rammi3d"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.89"
 description = "3D for the rammi widgets: meshes, a software rasteriser, braille / half-block / kitty-pixel output"
